@@ -1,0 +1,942 @@
+diff --git a/CUSTOM_MOD_NOTES_PL.md b/CUSTOM_MOD_NOTES_PL.md
+new file mode 100644
+index 0000000..e6dc561
+--- /dev/null
++++ b/CUSTOM_MOD_NOTES_PL.md
+@@ -0,0 +1,25 @@
++# Pokémon Emerald Legacy 1.1.4 — notatki do modyfikacji
++
++## Zmiany
++
++- Wyłączono level cap.
++- Revive kosztuje 5000 i jest dostępny w sklepie w Oldale Town od początku gry.
++- Revive nie może być używany w walce. W trybie Nuzlocke tylko Revive użyty poza walką usuwa znacznik śmierci Pokémona.
++- Pickup otrzymał dodatkowy wynik 1% dla Revive (1% w tabeli wyników Pickup; sama zdolność Pickup nadal uruchamia się według dotychczasowej szansy gry).
++- W trybie Hardcore używanie zwykłych przedmiotów w walce jest dozwolone; ograniczenie przedmiotów z trybu Hard nie jest stosowane do Hardcore. Revive pozostaje przedmiotem wyłącznie polowym.
++- Po całkowitym wipe wszystkie nie-jajeczne Pokémony z aktualnej drużyny otrzymują znacznik śmierci. Nie ma automatycznego przenoszenia do PC; gracz przenosi je ręcznie. Usunięto soft reset przy wipe, aby można było kontynuować grę i skorzystać z PC/Revive.
++- Dodano NPC w laboratorium Bircha. Może włączyć i wyłączyć randomizer dzikich Pokémonów.
++- Randomizer używa zapisanego seeda i hasha lokacji/typu spotkania/slotu, więc zestaw jest stabilny po wyłączeniu i ponownym włączeniu. Wyłączenie przywraca oryginalne gatunki.
++- Randomizer obejmuje trawę, Surf, fishing, Rock Smash i spotkania w Safari Zone. Nie zmienia poziomów, częstości spotkań ani rozkładu slotów. Nie dotyka drużyn trenerów.
++- Pula randomizera obejmuje pierwsze formy ewolucyjne i Pokémony bez ewolucji z generacji I–III; legendarne i mityczne są wykluczone. Pseudo-legendarne pierwsze formy są osobną pulą z szansą 1%, 3% dla rzadszych slotów i 5% w Victory Road.
++- Dodano opcjonalne losowanie starterów podczas rozpoczynania nowej gry. Trzy startery są losowane z jednej wspólnej puli, bez zachowania układu Grass/Fire/Water i bez powtórzeń. Pula obejmuje pierwsze formy ewolucyjne oraz Pokémony bez ewolucji z generacji I–III; legendarne i mityczne są wykluczone.
++
++## Weryfikacja
++
++- `wild_encounter.c` przechodzi kontrolę składni Clang w trybie C89.
++- `overworld.c` przechodzi kontrolę składni; zgłoszone ostrzeżenia dotyczą istniejących fragmentów pliku.
++- Tymczasowe kopie `main_menu.c` i `starter_choose.c`, po zastąpieniu makr INCBIN atrapami wyłącznie na potrzeby kontroli składni, przechodzą kontrolę składni.
++- JSON laboratorium jest poprawny; `mapjson` wygenerował pliki mapy.
++- `jsonproc` wygenerował tabelę spotkań.
++- `preproc` przetworzył skrypty zdarzeń i nowe wpisy special.
++- Nie wykonano pełnej kompilacji ROM-u. Próba `make modern` zbudowała narzędzia pomocnicze, ale zatrzymała się na braku `arm-none-eabi-gcc` i `arm-none-eabi-as`. Instalacja przez APT nie powiodła się, ponieważ środowisko nie rozwiązuje nazw hostów (brak dostępu DNS/sieci). Clang/LLVM są dostępne, ale brak im nagłówków i bibliotek bare-metal ARM wymaganych do kompletnego linkowania. Kontrola składni nie zastępuje testu na emulatorze ani pełnej kompilacji.
+diff --git a/data/maps/LittlerootTown_ProfessorBirchsLab/map.json b/data/maps/LittlerootTown_ProfessorBirchsLab/map.json
+index 625eae1..5db8717 100644
+--- a/data/maps/LittlerootTown_ProfessorBirchsLab/map.json
++++ b/data/maps/LittlerootTown_ProfessorBirchsLab/map.json
+@@ -91,6 +91,19 @@
+       "trainer_sight_or_berry_tree_id": "0",
+       "script": "LittlerootTown_ProfessorBirchsLab_EventScript_Chikorita",
+       "flag": "FLAG_HIDE_LITTLEROOT_TOWN_BIRCHS_LAB_POKEBALL_CHIKORITA"
++    },
++    {
++      "graphics_id": "OBJ_EVENT_GFX_SCIENTIST_1",
++      "x": 3,
++      "y": 8,
++      "elevation": 3,
++      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
++      "movement_range_x": 0,
++      "movement_range_y": 0,
++      "trainer_type": "TRAINER_TYPE_NONE",
++      "trainer_sight_or_berry_tree_id": "0",
++      "script": "LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizer",
++      "flag": "0"
+     }
+   ],
+   "warp_events": [
+@@ -109,9 +122,7 @@
+       "dest_warp_id": "2"
+     }
+   ],
+-  "coord_events": [
+-
+-  ],
++  "coord_events": [],
+   "bg_events": [
+     {
+       "type": "sign",
+diff --git a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
+index 6b4f7b3..c64abfb 100644
+--- a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
++++ b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
+@@ -1534,3 +1534,46 @@ LittlerootTown_ProfessorBirchsLab_Text_GotSquirtle:
+ 	.string "alright?\p"
+ 	.string "I have no doubt it'll be a loyal friend\l"
+ 	.string "on your journey!$"
++
++
++LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizer::
++	lock
++	faceplayer
++	specialvar VAR_RESULT, GetWildRandomizerStatus
++	goto_if_eq VAR_RESULT, 0, LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerEnablePrompt
++	msgbox LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerActive, MSGBOX_YESNO
++	goto_if_eq VAR_RESULT, YES, LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerDisable
++	release
++	end
++
++LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerEnablePrompt::
++	msgbox LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerEnablePrompt, MSGBOX_YESNO
++	goto_if_eq VAR_RESULT, YES, LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerEnable
++	release
++	end
++
++LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerEnable::
++	special EnableWildRandomizer
++	msgbox LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerEnabled, MSGBOX_DEFAULT
++	release
++	end
++
++LittlerootTown_ProfessorBirchsLab_EventScript_WildRandomizerDisable::
++	special DisableWildRandomizer
++	msgbox LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerDisabled, MSGBOX_DEFAULT
++	release
++	end
++
++LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerActive:
++	.string "The wild encounter randomizer is active.\p"
++	.string "Would you like to restore the original\nencounters?$"
++
++LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerEnablePrompt:
++	.string "I can alter the wild Pokémon encounters\nthroughout the region.\p"
++	.string "Would you like to enable the randomizer?$"
++
++LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerEnabled:
++	.string "The wild encounter randomizer is now\nactive. Its results will remain stable.$"
++
++LittlerootTown_ProfessorBirchsLab_Text_WildRandomizerDisabled:
++	.string "The original wild Pokémon encounters\nhave been restored.$"
+diff --git a/data/maps/OldaleTown_Mart/scripts.inc b/data/maps/OldaleTown_Mart/scripts.inc
+index 0b3c7b1..7f4620c 100644
+--- a/data/maps/OldaleTown_Mart/scripts.inc
++++ b/data/maps/OldaleTown_Mart/scripts.inc
+@@ -14,6 +14,7 @@ OldaleTown_Mart_EventScript_Clerk::
+ 
+ 	.align 2
+ OldaleTown_Mart_Pokemart_Basic:
++	.2byte ITEM_REVIVE
+ 	.2byte ITEM_POTION
+ 	.2byte ITEM_ANTIDOTE
+ 	.2byte ITEM_PARALYZE_HEAL
+@@ -30,6 +31,7 @@ OldaleTown_Mart_ExpandedItems::
+ 
+ 	.align 2
+ OldaleTown_Mart_Pokemart_Expanded:
++	.2byte ITEM_REVIVE
+ 	.2byte ITEM_POKE_BALL
+ 	.2byte ITEM_POTION
+ 	.2byte ITEM_ANTIDOTE
+diff --git a/data/specials.inc b/data/specials.inc
+index 53c2a49..1c6e687 100644
+--- a/data/specials.inc
++++ b/data/specials.inc
+@@ -543,3 +543,7 @@ gSpecials::
+ 	def_special CheckFoundAllKecleon
+ 	def_special CheckGotAllKantoStarters
+ 	def_special UpdateGymLeaderRematch
++
++	def_special EnableWildRandomizer
++	def_special DisableWildRandomizer
++	def_special GetWildRandomizerStatus
+diff --git a/data/text/birch_speech.inc b/data/text/birch_speech.inc
+index df112c1..4017034 100644
+--- a/data/text/birch_speech.inc
++++ b/data/text/birch_speech.inc
+@@ -38,19 +38,22 @@ gText_Birch_BoyOrGirl::
+ gText_Birch_Nuzlocke::
+ 	.string "Select difficulty.$"
+ 
++gText_Birch_RandomizeStarters::
++	.string "Randomize starters?\n"
++	.string "Any types can appear.$"
++
+ gText_Birch_AreYouSure_Normal::
+ 	.string "Are you sure?\n"
+ 	.string "Classic POKéMON rules.$"
+ 
+ gText_Birch_AreYouSure_Hard::
+ 	.string "Are you sure?\n"
+-	.string "SET mode, no items in battle,\l"
+-	.string "GYM level caps.$"
++	.string "SET mode, no items in battle.$"
+ 
+ gText_Birch_AreYouSure_Hardcore::
+ 	.string "Are you sure?\n"
+-	.string "Hard mode, but POKéMON can't\l"
+-	.string "be revived.$"
++	.string "Fainted POKéMON can only be revived\l"
++	.string "with a field-use REVIVE.$"
+ 
+ gText_Birch_WhatsYourName::
+ 	.string "All right.\n"
+diff --git a/include/constants/vars.h b/include/constants/vars.h
+index 6d9e463..d96c6d7 100644
+--- a/include/constants/vars.h
++++ b/include/constants/vars.h
+@@ -239,8 +239,10 @@
+ #define VAR_PETALBURG_WOODS_WILD_SET                     0x40DB
+ #define VAR_RUSTURF_TUNNEL_WILD_SET                      0x40DC
+ #define VAR_GIFT_PICHU_SLOT                              0x40DD
+-#define VAR_GIFT_UNUSED_1                                0x40DE // Var is written to, but never read
+-#define VAR_GIFT_UNUSED_2                                0x40DF // Var is written to, but never read
++#define VAR_GIFT_UNUSED_1                                0x40DE // Reused for wild randomizer enabled state
++#define VAR_GIFT_UNUSED_2                                0x40DF // Reused for wild randomizer seed
++#define VAR_WILD_RANDOMIZER_ACTIVE                       VAR_GIFT_UNUSED_1
++#define VAR_WILD_RANDOMIZER_SEED                         VAR_GIFT_UNUSED_2
+ #define VAR_GIFT_UNUSED_3                                0x40E0 // Var is written to, but never read
+ #define VAR_GIFT_UNUSED_4                                0x40E1 // Var is written to, but never read
+ #define VAR_GIFT_UNUSED_5                                0x40E2 // Var is written to, but never read
+diff --git a/include/strings.h b/include/strings.h
+index 7d00a08..357bca8 100644
+--- a/include/strings.h
++++ b/include/strings.h
+@@ -343,6 +343,7 @@ extern const u8 gText_Birch_MainSpeech[];
+ extern const u8 gText_Birch_AndYouAre[];
+ extern const u8 gText_Birch_BoyOrGirl[];
+ extern const u8 gText_Birch_Nuzlocke[];
++extern const u8 gText_Birch_RandomizeStarters[];
+ extern const u8 gText_Birch_AreYouSure_Normal[];
+ extern const u8 gText_Birch_AreYouSure_Hard[];
+ extern const u8 gText_Birch_AreYouSure_Hardcore[];
+diff --git a/src/battle_script_commands.c b/src/battle_script_commands.c
+index 8b29960..2cf1981 100644
+--- a/src/battle_script_commands.c
++++ b/src/battle_script_commands.c
+@@ -9624,9 +9624,16 @@ static void Cmd_pickup(void)
+                         SetMonData(&gPlayerParty[i], MON_DATA_HELD_ITEM, &sPickupItems[lvlDivBy10 + j]);
+                         break;
+                     }
+-                    else if (rand == 99 || rand == 98)
++                    else if (rand == 99)
+                     {
+-                        SetMonData(&gPlayerParty[i], MON_DATA_HELD_ITEM, &sRarePickupItems[lvlDivBy10 + (99 - rand)]);
++                        // Extra-rare 1% chance to find a REVIVE through Pickup.
++                        heldItem = ITEM_REVIVE;
++                        SetMonData(&gPlayerParty[i], MON_DATA_HELD_ITEM, &heldItem);
++                        break;
++                    }
++                    else if (rand == 98)
++                    {
++                        SetMonData(&gPlayerParty[i], MON_DATA_HELD_ITEM, &sRarePickupItems[lvlDivBy10 + 1]);
+                         break;
+                     }
+                 }
+diff --git a/src/battle_setup.c b/src/battle_setup.c
+index 866ccd5..c760231 100644
+--- a/src/battle_setup.c
++++ b/src/battle_setup.c
+@@ -1870,49 +1870,15 @@ u16 CountBattledRematchTeams(u16 trainerId)
+     return i;
+ }
+ 
+-u8 getLevelCap(void){
+-    u8 levelCap = 0;
+-    u16 nextLeader, i;
+-    const struct TrainerMon *partyData;
+-    if (!FlagGet(FLAG_HARD) || FlagGet(FLAG_IS_CHAMPION))
+-        return 100;
+-    if (!FlagGet(FLAG_BADGE01_GET))
+-        nextLeader = TRAINER_ROXANNE_1;
+-    else if (!FlagGet(FLAG_BADGE02_GET))
+-        if (FlagGet(FLAG_BADGE04_GET))
+-            nextLeader = TRAINER_FLANNERY_1;
+-        else if (FlagGet(FLAG_BADGE03_GET))
+-            nextLeader = TRAINER_WATTSON_1;
+-        else
+-            nextLeader = TRAINER_BRAWLY_1;
+-    else if (!FlagGet(FLAG_BADGE03_GET))
+-        nextLeader = TRAINER_WATTSON_1;
+-    else if (!FlagGet(FLAG_BADGE04_GET))
+-        nextLeader = TRAINER_FLANNERY_1;
+-    else if (!FlagGet(FLAG_BADGE05_GET))
+-        nextLeader = TRAINER_NORMAN_1;
+-    else if (!FlagGet(FLAG_BADGE06_GET))
+-        nextLeader = TRAINER_WINONA_1;
+-    else if (!FlagGet(FLAG_BADGE07_GET))
+-        nextLeader = TRAINER_TATE_AND_LIZA_1;
+-    else if (!FlagGet(FLAG_BADGE08_GET))
+-        nextLeader = TRAINER_WALLACE_1;
+-    else if (!FlagGet(FLAG_IS_CHAMPION))
+-        nextLeader = TRAINER_STEVEN_1;
+-
+-    partyData = gTrainers[nextLeader].party.TrainerMon;
+-    for (i = 0; i < gTrainers[nextLeader].partySize; i++){
+-        if (partyData[i].lvl > levelCap)
+-            levelCap = partyData[i].lvl;
+-    }
+-    return levelCap;
++u8 getLevelCap(void)
++{
++    // Emerald Legacy custom rules: no level cap in any difficulty mode.
++    return MAX_LEVEL;
+ }
+ 
+-bool8 levelCappedNuzlocke(u8 level){
+-    u8 levelCap = getLevelCap();
+-    if (!FlagGet(FLAG_HARD) || FlagGet(FLAG_IS_CHAMPION))
+-        return FALSE;  //Redundant since getLevelCap would already return 100 for these, but better to be explicit
+-    if (level >= levelCap)
+-        return TRUE;
++bool8 levelCappedNuzlocke(u8 level)
++{
++    // Keep the shared API for existing callers, but never block EXP or levels.
++    (void)level;
+     return FALSE;
+ }
+\ No newline at end of file
+diff --git a/src/data/items.h b/src/data/items.h
+index 98a3c56..ecb0f7e 100644
+--- a/src/data/items.h
++++ b/src/data/items.h
+@@ -323,13 +323,12 @@ const struct Item gItems[] =
+     {
+         .name = _("REVIVE"),
+         .itemId = ITEM_REVIVE,
+-        .price = 1000,
++        .price = 5000,
+         .description = sReviveDesc,
+         .pocket = POCKET_ITEMS,
+         .type = ITEM_USE_PARTY_MENU,
+         .fieldUseFunc = ItemUseOutOfBattle_Medicine,
+-        .battleUsage = ITEM_B_USE_MEDICINE,
+-        .battleUseFunc = ItemUseInBattle_Medicine,
++        // Revive is deliberately field-only in the Nuzlocke ruleset.
+     },
+ 
+     [ITEM_MAX_REVIVE] =
+diff --git a/src/item_menu.c b/src/item_menu.c
+index f6a8688..7c2b1e5 100644
+--- a/src/item_menu.c
++++ b/src/item_menu.c
+@@ -1582,7 +1582,7 @@ static void OpenContextMenu(u8 taskId)
+     {
+     case ITEMMENULOCATION_BATTLE:
+     case ITEMMENULOCATION_WALLY:
+-        if (ItemId_GetBattleUsage(gSpecialVar_ItemId) && (!FlagGet(FLAG_HARD) 
++        if (ItemId_GetBattleUsage(gSpecialVar_ItemId) && (!FlagGet(FLAG_HARD) || FlagGet(FLAG_NUZLOCKE)
+         || gBagPosition.pocket == BALLS_POCKET || gBagPosition.location != ITEMMENULOCATION_BATTLE))
+         {
+             gBagMenu->contextMenuItemsPtr = sContextMenuItems_BattleUse;
+@@ -1707,7 +1707,7 @@ static void OpenContextMenu(u8 taskId)
+     else
+     {
+         CopyItemName(gSpecialVar_ItemId, gStringVar1);
+-        if (ItemId_GetBattleUsage(gSpecialVar_ItemId) && FlagGet(FLAG_HARD) 
++        if (ItemId_GetBattleUsage(gSpecialVar_ItemId) && FlagGet(FLAG_HARD) && !FlagGet(FLAG_NUZLOCKE)
+         && gBagPosition.pocket != BALLS_POCKET && gBagPosition.location == ITEMMENULOCATION_BATTLE)
+             StringExpandPlaceholders(gStringVar4, gText_CantUseHere);
+         else
+diff --git a/src/main_menu.c b/src/main_menu.c
+index 0f6ef8b..08d8859 100644
+--- a/src/main_menu.c
++++ b/src/main_menu.c
+@@ -39,6 +39,8 @@
+ #include "mystery_gift_menu.h"
+ #include "constants/flags.h"
+ 
++bool8 gRandomizeStarters;
++
+ /*
+  * Main menu state machine
+  * -----------------------
+@@ -223,6 +225,9 @@ static void Task_NewGameBirchSpeech_WaitToShowGenderMenu(u8);
+ static void Task_NewGameBirchSpeech_ChooseGender(u8);
+ static void Task_NewGameBirchSpeech_WaitToShowNuzlockeMenu(u8);
+ static void Task_NewGameBirchSpeech_ChooseNuzlocke(u8);
++static void Task_NewGameBirchSpeech_RandomizeStartersPrompt(u8);
++static void Task_NewGameBirchSpeech_WaitForRandomizeStartersPrompt(u8);
++static void Task_NewGameBirchSpeech_ChooseRandomizeStarters(u8);
+ static void Task_NewGameBirchSpeech_NormalText(u8);
+ static void Task_NewGameBirchSpeech_HardText(u8);
+ static void Task_NewGameBirchSpeech_HardcoreText(u8);
+@@ -1296,6 +1301,7 @@ static void HighlightSelectedMainMenuItem(u8 menuType, u8 selectedMenuItem, s16
+ 
+ static void Task_NewGameBirchSpeech_Init(u8 taskId)
+ {
++    gRandomizeStarters = FALSE;
+     SetGpuReg(REG_OFFSET_DISPCNT, 0);
+     SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
+     InitBgFromTemplate(&sBirchBgTemplate);
+@@ -1630,7 +1636,8 @@ static void Task_NewGameBirchSpeech_ChooseNuzlocke(u8 taskId)
+             PlaySE(SE_SELECT);
+             FlagClear(FLAG_HARD);
+             FlagClear(FLAG_NUZLOCKE);
+-            gTasks[taskId].func = Task_NewGameBirchSpeech_NormalText;
++            gTasks[taskId].data[3] = 0;
++            gTasks[taskId].func = Task_NewGameBirchSpeech_RandomizeStartersPrompt;
+             break;
+     
+         case 1:
+@@ -1638,18 +1645,68 @@ static void Task_NewGameBirchSpeech_ChooseNuzlocke(u8 taskId)
+             PlaySE(SE_SELECT);
+             FlagSet(FLAG_HARD);
+             FlagClear(FLAG_NUZLOCKE);
+-            gTasks[taskId].func = Task_NewGameBirchSpeech_HardText;
++            gTasks[taskId].data[3] = 1;
++            gTasks[taskId].func = Task_NewGameBirchSpeech_RandomizeStartersPrompt;
+             break;
+         case 2:
+             NewGameBirchSpeech_ClearNuzlockeWindow(3, 1);
+             PlaySE(SE_SELECT);
+             FlagSet(FLAG_HARD);
+             FlagSet(FLAG_NUZLOCKE);
+-            gTasks[taskId].func = Task_NewGameBirchSpeech_HardcoreText;
++            gTasks[taskId].data[3] = 2;
++            gTasks[taskId].func = Task_NewGameBirchSpeech_RandomizeStartersPrompt;
+             break;
+     }
+ }
+ 
++static void Task_NewGameBirchSpeech_RandomizeStartersPrompt(u8 taskId)
++{
++    NewGameBirchSpeech_ClearWindow(0);
++    StringExpandPlaceholders(gStringVar4, gText_Birch_RandomizeStarters);
++    AddTextPrinterForMessage(TRUE);
++    gTasks[taskId].func = Task_NewGameBirchSpeech_WaitForRandomizeStartersPrompt;
++}
++
++static void Task_NewGameBirchSpeech_WaitForRandomizeStartersPrompt(u8 taskId)
++{
++    if (!RunTextPrintersAndIsPrinter0Active())
++    {
++        CreateYesNoMenuParameterized(2, 1, 0xF3, 0xDF, 2, 15);
++        gTasks[taskId].func = Task_NewGameBirchSpeech_ChooseRandomizeStarters;
++    }
++}
++
++static void Task_NewGameBirchSpeech_ChooseRandomizeStarters(u8 taskId)
++{
++    switch (Menu_ProcessInputNoWrapClearOnChoose())
++    {
++    case 0:
++        gRandomizeStarters = TRUE;
++        PlaySE(SE_SELECT);
++        break;
++    case MENU_B_PRESSED:
++    case 1:
++        gRandomizeStarters = FALSE;
++        PlaySE(SE_SELECT);
++        break;
++    default:
++        return;
++    }
++
++    switch (gTasks[taskId].data[3])
++    {
++    case 0:
++        gTasks[taskId].func = Task_NewGameBirchSpeech_NormalText;
++        break;
++    case 1:
++        gTasks[taskId].func = Task_NewGameBirchSpeech_HardText;
++        break;
++    default:
++        gTasks[taskId].func = Task_NewGameBirchSpeech_HardcoreText;
++        break;
++    }
++}
++
+ static void Task_NewGameBirchSpeech_NormalText(u8 taskId)
+ {
+     NewGameBirchSpeech_ClearWindow(0);
+diff --git a/src/overworld.c b/src/overworld.c
+index ae93e0d..01c506f 100644
+--- a/src/overworld.c
++++ b/src/overworld.c
+@@ -357,10 +357,19 @@ static void (*const sMovementStatusHandler[])(struct LinkPlayerObjectEvent *, st
+ // code
+ void DoWhiteOut(void)
+ {
++    u8 i;
++    bool8 dead = TRUE;
++
+     RunScriptImmediately(EventScript_WhiteOut);
+     if (FlagGet(FLAG_NUZLOCKE))
+     {
+-        DoSoftReset();
++        // A full party wipe kills every Pokémon currently in the party.
++        for (i = 0; i < gPlayerPartyCount; i++)
++        {
++            if (GetMonData(&gPlayerParty[i], MON_DATA_SPECIES_OR_EGG) != SPECIES_NONE
++             && !GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG))
++                SetMonData(&gPlayerParty[i], MON_DATA_DEAD, &dead);
++        }
+     }
+     SetMoney(&gSaveBlock1Ptr->money, GetMoney(&gSaveBlock1Ptr->money) / 2);
+     HealPlayerParty();
+diff --git a/src/party_menu.c b/src/party_menu.c
+index a67347e..fc8a1e9 100644
+--- a/src/party_menu.c
++++ b/src/party_menu.c
+@@ -4405,8 +4405,10 @@ void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
+     {
+         cannotUse = TRUE;
+     }
+-    else if (FlagGet(FLAG_NUZLOCKE) && GetMonData(mon, MON_DATA_DEAD)) // Don't allow healing or reviving for fainted mons on hardcore mode
++    else if (FlagGet(FLAG_NUZLOCKE) && GetMonData(mon, MON_DATA_DEAD)
++          && (item != ITEM_REVIVE || gMain.inBattle))
+     {
++        // In Nuzlocke, a dead Pokémon can only be revived with a field-use REVIVE.
+         canHeal = FALSE;
+         cannotUse = TRUE;
+     }
+@@ -4436,6 +4438,12 @@ void ItemUseCB_Medicine(u8 taskId, TaskFunc task)
+     }
+     else
+     {
++        // Clear the permanent-death marker only after a successful field REVIVE.
++        if (FlagGet(FLAG_NUZLOCKE) && item == ITEM_REVIVE && GetMonData(mon, MON_DATA_DEAD))
++        {
++            bool8 dead = FALSE;
++            SetMonData(mon, MON_DATA_DEAD, &dead);
++        }
+         gPartyMenuUseExitCallback = TRUE;
+         if (!IsItemFlute(item))
+         {
+diff --git a/src/starter_choose.c b/src/starter_choose.c
+index cbbd163..c6fe9c9 100644
+--- a/src/starter_choose.c
++++ b/src/starter_choose.c
+@@ -110,13 +110,70 @@ static const u8 sStarterLabelCoords[STARTER_MON_COUNT][2] =
+     {8, 4},
+ };
+ 
+-static const u16 sStarterMon[STARTER_MON_COUNT] =
++EWRAM_DATA static u16 sStarterMon[STARTER_MON_COUNT] =
+ {
+     SPECIES_TREECKO,
+     SPECIES_TORCHIC,
+     SPECIES_MUDKIP,
+ };
+ 
++extern bool8 gRandomizeStarters;
++extern const struct Evolution gEvolutionTable[][EVOS_PER_MON];
++
++EWRAM_DATA static bool8 sStarterEvolutionTargets[NUM_SPECIES];
++EWRAM_DATA static bool8 sStarterEvolutionTargetsInitialized;
++EWRAM_DATA static u16 sStarterCandidates[NUM_SPECIES];
++
++static bool8 IsStarterLegendaryOrMythical(u16 species)
++{
++    return (species >= 144 && species <= 151)
++        || (species >= 243 && species <= 251)
++        || (species >= 377 && species <= 386);
++}
++
++static void InitStarterEvolutionTargets(void)
++{
++    u16 species;
++    u8 evo;
++
++    if (sStarterEvolutionTargetsInitialized)
++        return;
++
++    for (species = 1; species <= 386; species++)
++    {
++        for (evo = 0; evo < EVOS_PER_MON; evo++)
++        {
++            u16 target = gEvolutionTable[species][evo].targetSpecies;
++            if (target > SPECIES_NONE && target <= 386)
++                sStarterEvolutionTargets[target] = TRUE;
++        }
++    }
++    sStarterEvolutionTargetsInitialized = TRUE;
++}
++
++static void RandomizeStarterPokemon(void)
++{
++    u16 i;
++    u16 count = 0;
++
++    InitStarterEvolutionTargets();
++    for (i = 1; i <= 386; i++)
++    {
++        if (sStarterEvolutionTargets[i] || IsStarterLegendaryOrMythical(i))
++            continue;
++        sStarterCandidates[count++] = i;
++    }
++
++    // Pick three distinct species from one shared pool, without type restrictions.
++    for (i = 0; i < STARTER_MON_COUNT && count != 0; i++)
++    {
++        u16 selected = Random() % count;
++        sStarterMon[i] = sStarterCandidates[selected];
++        sStarterCandidates[selected] = sStarterCandidates[count - 1];
++        count--;
++    }
++}
++
+ static const struct BgTemplate sBgTemplates[3] =
+ {
+     {
+@@ -376,6 +433,16 @@ void CB2_ChooseStarter(void)
+     u8 taskId;
+     u8 spriteId;
+ 
++    // Restore the canonical trio before applying this new game's optional randomization.
++    sStarterMon[0] = SPECIES_TREECKO;
++    sStarterMon[1] = SPECIES_TORCHIC;
++    sStarterMon[2] = SPECIES_MUDKIP;
++    if (gRandomizeStarters)
++    {
++        RandomizeStarterPokemon();
++        gRandomizeStarters = FALSE;
++    }
++
+     SetVBlankCallback(NULL);
+ 
+     SetGpuReg(REG_OFFSET_DISPCNT, 0);
+diff --git a/src/wild_encounter.c b/src/wild_encounter.c
+index e42c431..1d65728 100644
+--- a/src/wild_encounter.c
++++ b/src/wild_encounter.c
+@@ -55,6 +55,35 @@ static void ApplyCleanseTagEncounterRateMod(u32 *encRate);
+ static bool8 TryGetAbilityInfluencedWildMonIndex(const struct WildPokemon *wildMon, u8 type, u8 ability, u8 *monIndex, u32 size);
+ static bool8 IsAbilityAllowingEncounter(u8 level);
+ 
++extern const struct Evolution gEvolutionTable[][EVOS_PER_MON];
++
++#define WILD_RANDOMIZER_MAX_BASE_SPECIES 386
++#define WILD_RANDOMIZER_PSEUDO_COUNT 4
++
++enum
++{
++    WILD_HABITAT_GRASSLAND,
++    WILD_HABITAT_FOREST,
++    WILD_HABITAT_CAVE,
++    WILD_HABITAT_VOLCANIC,
++    WILD_HABITAT_DESERT,
++    WILD_HABITAT_WATER,
++};
++
++static const u16 sWildRandomizerPseudoLegendaries[WILD_RANDOMIZER_PSEUDO_COUNT] =
++{
++    SPECIES_DRATINI,
++    SPECIES_LARVITAR,
++    SPECIES_BAGON,
++    SPECIES_BELDUM,
++};
++
++EWRAM_DATA static bool8 sWildRandomizerEvolutionTargets[NUM_SPECIES];
++EWRAM_DATA static bool8 sWildRandomizerEvolutionTargetsInitialized;
++EWRAM_DATA static u16 sWildRandomizerPool[NUM_SPECIES];
++EWRAM_DATA static u16 sWildRandomizerPoolCount;
++EWRAM_DATA static u8 sWildRandomizerPoolHabitat = 0xFF;
++
+ EWRAM_DATA static u8 sWildEncountersDisabled = 0;
+ EWRAM_DATA static u32 sFeebasRngValue = 0;
+ 
+@@ -621,6 +650,224 @@ static void CreateWildMon(u16 species, u8 level)
+ }
+ #define TRY_GET_ABILITY_INFLUENCED_WILD_MON_INDEX(wildPokemon, type, ability, ptr, count) TryGetAbilityInfluencedWildMonIndex(wildPokemon, type, ability, ptr, count)
+ 
++static bool8 IsWildRandomizerPseudoLegendary(u16 species)
++{
++    u8 i;
++
++    for (i = 0; i < WILD_RANDOMIZER_PSEUDO_COUNT; i++)
++    {
++        if (sWildRandomizerPseudoLegendaries[i] == species)
++            return TRUE;
++    }
++    return FALSE;
++}
++
++static bool8 IsWildRandomizerLegendaryOrMythical(u16 species)
++{
++    // National Pokédex numbers are used for species 1-386 in this project.
++    return (species >= 144 && species <= 151)
++        || (species >= 243 && species <= 251)
++        || (species >= 377 && species <= 386);
++}
++
++static void InitWildRandomizerEvolutionTargets(void)
++{
++    u16 species;
++    u8 evo;
++
++    if (sWildRandomizerEvolutionTargetsInitialized)
++        return;
++
++    for (species = 1; species <= WILD_RANDOMIZER_MAX_BASE_SPECIES; species++)
++    {
++        for (evo = 0; evo < EVOS_PER_MON; evo++)
++        {
++            u16 target = gEvolutionTable[species][evo].targetSpecies;
++            if (target > SPECIES_NONE && target <= WILD_RANDOMIZER_MAX_BASE_SPECIES)
++                sWildRandomizerEvolutionTargets[target] = TRUE;
++        }
++    }
++    sWildRandomizerEvolutionTargetsInitialized = TRUE;
++}
++
++static bool8 IsWildRandomizerTypeInHabitat(u8 type, u8 habitat)
++{
++    switch (habitat)
++    {
++    case WILD_HABITAT_FOREST:
++        return type == TYPE_GRASS || type == TYPE_BUG || type == TYPE_FLYING
++            || type == TYPE_NORMAL || type == TYPE_POISON;
++    case WILD_HABITAT_CAVE:
++        return type == TYPE_ROCK || type == TYPE_GROUND || type == TYPE_STEEL
++            || type == TYPE_DARK || type == TYPE_POISON;
++    case WILD_HABITAT_VOLCANIC:
++        return type == TYPE_FIRE || type == TYPE_GROUND || type == TYPE_ROCK;
++    case WILD_HABITAT_DESERT:
++        return type == TYPE_GROUND || type == TYPE_ROCK || type == TYPE_NORMAL;
++    case WILD_HABITAT_WATER:
++        return type == TYPE_WATER || type == TYPE_ICE;
++    default:
++        return type == TYPE_GRASS || type == TYPE_BUG || type == TYPE_NORMAL
++            || type == TYPE_FLYING || type == TYPE_POISON;
++    }
++}
++
++static bool8 IsWildRandomizerSpeciesInHabitat(u16 species, u8 habitat)
++{
++    return IsWildRandomizerTypeInHabitat(gSpeciesInfo[species].types[0], habitat)
++        || IsWildRandomizerTypeInHabitat(gSpeciesInfo[species].types[1], habitat);
++}
++
++#define IS_CURRENT_MAP(map) \
++    (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(map) \
++     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(map))
++
++static u8 GetWildRandomizerHabitat(u8 area)
++{
++    if (area == WILD_AREA_WATER || area == WILD_AREA_FISHING)
++        return WILD_HABITAT_WATER;
++    if (area == WILD_AREA_ROCKS)
++        return WILD_HABITAT_CAVE;
++
++    if (IS_CURRENT_MAP(PETALBURG_WOODS) || IS_CURRENT_MAP(ROUTE101)
++     || IS_CURRENT_MAP(ROUTE102) || IS_CURRENT_MAP(ROUTE103)
++     || IS_CURRENT_MAP(ROUTE104) || IS_CURRENT_MAP(ROUTE116)
++     || IS_CURRENT_MAP(ROUTE117) || IS_CURRENT_MAP(ROUTE119)
++     || IS_CURRENT_MAP(ROUTE120) || IS_CURRENT_MAP(ROUTE121))
++        return WILD_HABITAT_FOREST;
++
++    if (IS_CURRENT_MAP(FIERY_PATH) || IS_CURRENT_MAP(JAGGED_PASS)
++     || IS_CURRENT_MAP(MAGMA_HIDEOUT_1F) || IS_CURRENT_MAP(MAGMA_HIDEOUT_2F_1R)
++     || IS_CURRENT_MAP(MAGMA_HIDEOUT_2F_2R) || IS_CURRENT_MAP(MAGMA_HIDEOUT_3F_1R)
++     || IS_CURRENT_MAP(MAGMA_HIDEOUT_3F_2R) || IS_CURRENT_MAP(MAGMA_HIDEOUT_4F))
++        return WILD_HABITAT_VOLCANIC;
++
++    if (IS_CURRENT_MAP(ROUTE111) || IS_CURRENT_MAP(MIRAGE_TOWER_1F)
++     || IS_CURRENT_MAP(MIRAGE_TOWER_2F) || IS_CURRENT_MAP(MIRAGE_TOWER_3F)
++     || IS_CURRENT_MAP(MIRAGE_TOWER_4F) || IS_CURRENT_MAP(DESERT_UNDERPASS))
++        return WILD_HABITAT_DESERT;
++
++    if (IS_CURRENT_MAP(RUSTURF_TUNNEL) || IS_CURRENT_MAP(GRANITE_CAVE_1F)
++     || IS_CURRENT_MAP(GRANITE_CAVE_B1F) || IS_CURRENT_MAP(GRANITE_CAVE_B2F)
++     || IS_CURRENT_MAP(METEOR_FALLS_B1F_2R) || IS_CURRENT_MAP(METEOR_FALLS_1F_1R)
++     || IS_CURRENT_MAP(METEOR_FALLS_1F_2R) || IS_CURRENT_MAP(VICTORY_ROAD_1F)
++     || IS_CURRENT_MAP(VICTORY_ROAD_B1F) || IS_CURRENT_MAP(VICTORY_ROAD_B2F)
++     || IS_CURRENT_MAP(CAVE_OF_ORIGIN_1F) || IS_CURRENT_MAP(NEW_MAUVILLE_INSIDE)
++     || IS_CURRENT_MAP(SHOAL_CAVE_LOW_TIDE_ICE_ROOM)
++     || IS_CURRENT_MAP(SHOAL_CAVE_LOW_TIDE_INNER_ROOM)
++     || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM1) || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM2)
++     || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM3) || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM4)
++     || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM5) || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM6)
++     || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM7) || IS_CURRENT_MAP(SEAFLOOR_CAVERN_ROOM8))
++        return WILD_HABITAT_CAVE;
++
++    return WILD_HABITAT_GRASSLAND;
++}
++
++#undef IS_CURRENT_MAP
++
++static void BuildWildRandomizerPool(u8 habitat)
++{
++    u16 species;
++
++    InitWildRandomizerEvolutionTargets();
++    sWildRandomizerPoolCount = 0;
++    sWildRandomizerPoolHabitat = habitat;
++
++    for (species = 1; species <= WILD_RANDOMIZER_MAX_BASE_SPECIES; species++)
++    {
++        if (sWildRandomizerEvolutionTargets[species]
++            || IsWildRandomizerLegendaryOrMythical(species)
++            || IsWildRandomizerPseudoLegendary(species))
++            continue;
++
++        if (IsWildRandomizerSpeciesInHabitat(species, habitat))
++            sWildRandomizerPool[sWildRandomizerPoolCount++] = species;
++    }
++}
++
++static u32 GetWildRandomizerHash(u8 area, u8 slot)
++{
++    u32 hash = VarGet(VAR_WILD_RANDOMIZER_SEED);
++
++    hash ^= (u32)gSaveBlock1Ptr->location.mapGroup << 24;
++    hash ^= (u32)gSaveBlock1Ptr->location.mapNum << 16;
++    hash ^= (u32)area << 8;
++    hash ^= slot;
++    hash ^= hash >> 16;
++    hash *= 0x45D9F3B;
++    hash ^= hash >> 16;
++    hash *= 0x45D9F3B;
++    hash ^= hash >> 16;
++    return hash;
++}
++
++static u16 GetRandomizedWildSpecies(u16 originalSpecies, u8 area, u8 slot)
++{
++    u32 hash;
++    u8 habitat;
++    u8 pseudoChance;
++    u16 pseudoSpecies;
++
++    if (!VarGet(VAR_WILD_RANDOMIZER_ACTIVE) || originalSpecies == SPECIES_NONE)
++        return originalSpecies;
++
++    hash = GetWildRandomizerHash(area, slot);
++    habitat = GetWildRandomizerHabitat(area);
++
++    // Pseudo-legendaries are rare; higher encounter slots and Victory Road are rarer still.
++    pseudoChance = 1;
++    if ((area == WILD_AREA_LAND && slot >= 9)
++     || (area == WILD_AREA_WATER && slot >= 4)
++     || (area == WILD_AREA_ROCKS && slot >= 4)
++     || (area == WILD_AREA_FISHING && slot >= 8))
++        pseudoChance = 3;
++    if ((gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(VICTORY_ROAD_1F)
++         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(VICTORY_ROAD_1F))
++     || (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(VICTORY_ROAD_B1F)
++         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(VICTORY_ROAD_B1F))
++     || (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(VICTORY_ROAD_B2F)
++         && gSaveBlock1Ptr->location.mapNum == MAP_NUM(VICTORY_ROAD_B2F)))
++        pseudoChance = 5;
++
++    if (hash % 100 < pseudoChance)
++    {
++        pseudoSpecies = sWildRandomizerPseudoLegendaries[(hash >> 8) % WILD_RANDOMIZER_PSEUDO_COUNT];
++        return pseudoSpecies;
++    }
++
++    if (sWildRandomizerPoolHabitat != habitat)
++        BuildWildRandomizerPool(habitat);
++    if (sWildRandomizerPoolCount == 0)
++        return originalSpecies;
++
++    return sWildRandomizerPool[(hash >> 8) % sWildRandomizerPoolCount];
++}
++
++void EnableWildRandomizer(void)
++{
++    u16 seed = VarGet(VAR_WILD_RANDOMIZER_SEED);
++
++    if (seed == 0)
++    {
++        seed = Random();
++        if (seed == 0)
++            seed = 1;
++        VarSet(VAR_WILD_RANDOMIZER_SEED, seed);
++    }
++    VarSet(VAR_WILD_RANDOMIZER_ACTIVE, 1);
++}
++
++void DisableWildRandomizer(void)
++{
++    VarSet(VAR_WILD_RANDOMIZER_ACTIVE, 0);
++}
++
++u16 GetWildRandomizerStatus(void)
++{
++    return VarGet(VAR_WILD_RANDOMIZER_ACTIVE);
++}
++
+ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 area, u8 flags)
+ {
+     u8 wildMonIndex = 0;
+@@ -653,7 +900,7 @@ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 ar
+     if (gMapHeader.mapLayoutId != LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && flags & WILD_CHECK_KEEN_EYE && !IsAbilityAllowingEncounter(level))
+         return FALSE;
+ 
+-    CreateWildMon(wildMonInfo->wildPokemon[wildMonIndex].species, level);
++    CreateWildMon(GetRandomizedWildSpecies(wildMonInfo->wildPokemon[wildMonIndex].species, area, wildMonIndex), level);
+     return TRUE;
+ }
+ 
+@@ -662,8 +909,9 @@ static u16 GenerateFishingWildMon(const struct WildPokemonInfo *wildMonInfo, u8
+     u8 wildMonIndex = ChooseWildMonIndex_Fishing(rod);
+     u8 level = ChooseWildMonLevel(&wildMonInfo->wildPokemon[wildMonIndex]);
+ 
+-    CreateWildMon(wildMonInfo->wildPokemon[wildMonIndex].species, level);
+-    return wildMonInfo->wildPokemon[wildMonIndex].species;
++    u16 species = GetRandomizedWildSpecies(wildMonInfo->wildPokemon[wildMonIndex].species, WILD_AREA_FISHING, wildMonIndex);
++    CreateWildMon(species, level);
++    return species;
+ }
+ 
+ static bool8 SetUpMassOutbreakEncounter(u8 flags)
+@@ -987,7 +1235,7 @@ void FishingWildEncounter(u8 rod)
+     {
+         u8 level = ChooseWildMonLevel(&sWildFeebas);
+ 
+-        species = sWildFeebas.species;
++        species = GetRandomizedWildSpecies(sWildFeebas.species, WILD_AREA_FISHING, 0xFE);
+         CreateWildMon(species, level);
+     }
+     else
+@@ -1016,22 +1264,34 @@ u16 GetLocalWildMon(bool8 *isWaterMon)
+         return SPECIES_NONE;
+     // Land Pokémon
+     else if (landMonsInfo != NULL && waterMonsInfo == NULL)
+-        return landMonsInfo->wildPokemon[ChooseWildMonIndex_Land()].species;
++        {
++            u8 slot = ChooseWildMonIndex_Land();
++            return GetRandomizedWildSpecies(landMonsInfo->wildPokemon[slot].species, WILD_AREA_LAND, slot);
++        }
+     // Water Pokémon
+     else if (landMonsInfo == NULL && waterMonsInfo != NULL)
+     {
+         *isWaterMon = TRUE;
+-        return waterMonsInfo->wildPokemon[ChooseWildMonIndex_WaterRock()].species;
++        {
++            u8 slot = ChooseWildMonIndex_WaterRock();
++            return GetRandomizedWildSpecies(waterMonsInfo->wildPokemon[slot].species, WILD_AREA_WATER, slot);
++        }
+     }
+     // Either land or water Pokémon
+     if ((Random() % 100) < 80)
+     {
+-        return landMonsInfo->wildPokemon[ChooseWildMonIndex_Land()].species;
++        {
++            u8 slot = ChooseWildMonIndex_Land();
++            return GetRandomizedWildSpecies(landMonsInfo->wildPokemon[slot].species, WILD_AREA_LAND, slot);
++        }
+     }
+     else
+     {
+         *isWaterMon = TRUE;
+-        return waterMonsInfo->wildPokemon[ChooseWildMonIndex_WaterRock()].species;
++        {
++            u8 slot = ChooseWildMonIndex_WaterRock();
++            return GetRandomizedWildSpecies(waterMonsInfo->wildPokemon[slot].species, WILD_AREA_WATER, slot);
++        }
+     }
+ }
+ 
+@@ -1044,7 +1304,10 @@ u16 GetLocalWaterMon(void)
+         const struct WildPokemonInfo *waterMonsInfo = gWildMonHeaders[headerId].waterMonsInfo;
+ 
+         if (waterMonsInfo)
+-            return waterMonsInfo->wildPokemon[ChooseWildMonIndex_WaterRock()].species;
++        {
++            u8 slot = ChooseWildMonIndex_WaterRock();
++            return GetRandomizedWildSpecies(waterMonsInfo->wildPokemon[slot].species, WILD_AREA_WATER, slot);
++        }
+     }
+     return SPECIES_NONE;
+ }
