@@ -25,8 +25,8 @@ jobs:
 
       - name: Apply custom modifications
         run: |
-          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/custom_changes_fixed.patch"
-          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/custom_changes_fixed.patch"
+          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/custom_changes_fixed(1).patch"
+          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/custom_changes_fixed(1).patch"
 
       - name: Build ROM
         run: |
