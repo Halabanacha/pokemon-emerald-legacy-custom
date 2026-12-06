@@ -23,7 +23,7 @@ jobs:
           git clone https://github.com/cRz-Shadows/Pokemon_Emerald_Legacy.git Pokemon_Emerald_Legacy
           git -C Pokemon_Emerald_Legacy checkout b16b0a9cff776e81246e3972fef6eab5cf4e710d
 
-            - name: Apply custom modifications
+      - name: Apply custom modifications
         run: |
           git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokemon_shop_npc.patch"
           git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokemon_shop_npc.patch"
