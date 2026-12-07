@@ -1,8 +1,8 @@
 diff --git a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
-index 6b4f7b3..3032637 100644
+index 6b4f7b3..ceab66c 100644
 --- a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
 +++ b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
-@@ -315,7 +315,51 @@ LittlerootTown_ProfessorBirchsLab_EventScript_AideAlreadyMet::
+@@ -315,7 +315,64 @@ LittlerootTown_ProfessorBirchsLab_EventScript_AideAlreadyMet::
  	end
  
  LittlerootTown_ProfessorBirchsLab_EventScript_AideReceivedStarter::
@@ -11,11 +11,15 @@ index 6b4f7b3..3032637 100644
 +	msgbox LittlerootTown_ProfessorBirchsLab_Text_PokemonShopIntro, MSGBOX_YESNO
 +	goto_if_eq VAR_RESULT, NO, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopExitNoMoneybox
 +	showmoneybox 0, 0
++	setvar VAR_TEMP_1, 0
 +
 +LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopChoose::
 +	setvar VAR_0x8004, SCROLL_MULTI_POKEMON_SHOP
++	copyvar VAR_0x8005, VAR_TEMP_1
 +	special ShowScrollableMultichoice
 +	goto_if_eq VAR_RESULT, MULTI_B_PRESSED, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopPromptAgain
++	goto_if_eq VAR_RESULT, POKEMON_SHOP_MENU_PREVIOUS, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopPreviousPage
++	goto_if_eq VAR_RESULT, POKEMON_SHOP_MENU_NEXT, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopNextPage
 +	goto_if_eq VAR_RESULT, POKEMON_SHOP_MENU_EXIT, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopPromptAgain
 +	copyvar VAR_TEMP_0, VAR_RESULT
 +	subvar VAR_TEMP_0, POKEMON_SHOP_MENU_ID_BASE
@@ -25,7 +29,7 @@ index 6b4f7b3..3032637 100644
 +	goto_if_eq VAR_RESULT, NO, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopChoose
 +	checkmoney 1000
 +	goto_if_eq VAR_RESULT, FALSE, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopNotEnoughMoney
-+	setvar VAR_0x8004, VAR_TEMP_0
++	copyvar VAR_0x8004, VAR_TEMP_0
 +	givemon VAR_0x8004, 2
 +	goto_if_eq VAR_RESULT, MON_CANT_GIVE, LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopStorageFull
 +	playse SE_SHOP
@@ -34,6 +38,15 @@ index 6b4f7b3..3032637 100644
 +	playfanfare MUS_OBTAIN_ITEM
 +	waitfanfare
 +	msgbox LittlerootTown_ProfessorBirchsLab_Text_PokemonShopPurchaseComplete, MSGBOX_DEFAULT
++	goto LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopChoose
++
++
++LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopPreviousPage::
++	subvar VAR_TEMP_1, 1
++	goto LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopChoose
++
++LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopNextPage::
++	addvar VAR_TEMP_1, 1
 +	goto LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopChoose
 +
 +LittlerootTown_ProfessorBirchsLab_EventScript_PokemonShopNotEnoughMoney::
@@ -55,7 +68,7 @@ index 6b4f7b3..3032637 100644
  	release
  	end
  
-@@ -1534,3 +1578,23 @@ LittlerootTown_ProfessorBirchsLab_Text_GotSquirtle:
+@@ -1534,3 +1591,23 @@ LittlerootTown_ProfessorBirchsLab_Text_GotSquirtle:
  	.string "alright?\p"
  	.string "I have no doubt it'll be a loyal friend\l"
  	.string "on your journey!$"
@@ -80,36 +93,38 @@ index 6b4f7b3..3032637 100644
 +	.string "Your party and all PC boxes are full.\n"
 +	.string "I can't give you another Pokémon yet.$"
 diff --git a/include/constants/field_specials.h b/include/constants/field_specials.h
-index 629d93c..022298d 100644
+index 629d93c..2e74209 100644
 --- a/include/constants/field_specials.h
 +++ b/include/constants/field_specials.h
-@@ -41,6 +41,9 @@
+@@ -41,6 +41,12 @@
  #define SCROLL_MULTI_SS_TIDAL_DESTINATION                 11
  #define SCROLL_MULTI_BATTLE_TENT_RULES                    12
  #define SCROLL_MULTI_BF_EXCHANGE_CORNER_BERRY_VENDOR      13
 +#define SCROLL_MULTI_POKEMON_SHOP                         14
 +#define POKEMON_SHOP_MENU_ID_BASE                         0x100
++#define POKEMON_SHOP_MENU_PREVIOUS                        0xFFFD
++#define POKEMON_SHOP_MENU_NEXT                            0xFFFE
 +#define POKEMON_SHOP_MENU_EXIT                            0xFFFF
++#define POKEMON_SHOP_PAGE_SIZE                            5
  
  #define MAX_SCROLL_MULTI_ON_SCREEN 6
  #define MAX_SCROLL_MULTI_LENGTH 16
 diff --git a/src/field_specials.c b/src/field_specials.c
-index edc4ee0..3594ffd 100644
+index edc4ee0..2240aa5 100644
 --- a/src/field_specials.c
 +++ b/src/field_specials.c
-@@ -68,6 +68,11 @@
+@@ -68,6 +68,10 @@
  
  #define TAG_ITEM_ICON 5500
  
 +// Species IDs 1 through SPECIES_CHIMECHO are the 411 base species.
 +// Deoxys form IDs follow this range and are not separate species entries.
 +#define POKEMON_SHOP_SPECIES_COUNT SPECIES_CHIMECHO
-+#define POKEMON_SHOP_MENU_ITEM_COUNT (POKEMON_SHOP_SPECIES_COUNT + 1)
 +
  #define GFXTAG_MULTICHOICE_SCROLL_ARROWS 2000
  #define PALTAG_MULTICHOICE_SCROLL_ARROWS 100
  
-@@ -84,6 +89,7 @@ static EWRAM_DATA u8 sTutorMoveAndElevatorWindowId = 0;
+@@ -84,6 +88,7 @@ static EWRAM_DATA u8 sTutorMoveAndElevatorWindowId = 0;
  static EWRAM_DATA u16 sLilycoveDeptStore_NeverRead = 0;
  static EWRAM_DATA u16 sLilycoveDeptStore_DefaultFloorChoice = 0;
  static EWRAM_DATA struct ListMenuItem *sScrollableMultichoice_ListMenuItem = NULL;
@@ -117,7 +132,7 @@ index edc4ee0..3594ffd 100644
  static EWRAM_DATA u16 sScrollableMultichoice_ScrollOffset = 0;
  static EWRAM_DATA u16 sFrontierExchangeCorner_NeverRead = 0;
  static EWRAM_DATA u8 sScrollableMultichoice_ItemSpriteId = 0;
-@@ -114,6 +120,7 @@ static void Task_MoveElevator(u8);
+@@ -114,6 +119,7 @@ static void Task_MoveElevator(u8);
  static void MoveElevatorWindowLights(u16, bool8);
  static void Task_MoveElevatorWindowLights(u8);
  static void Task_ShowScrollableMultichoice(u8);
@@ -125,13 +140,22 @@ index edc4ee0..3594ffd 100644
  static void FillFrontierExchangeCornerWindowAndItemIcon(u16, u16);
  static void ShowBattleFrontierTutorWindow(u8, u16);
  static void InitScrollableMultichoice(void);
-@@ -2431,6 +2438,16 @@ void ShowScrollableMultichoice(void)
+@@ -2431,6 +2437,26 @@ void ShowScrollableMultichoice(void)
          task->tKeepOpenAfterSelect = FALSE;
          task->tTaskId = taskId;
          break;
 +    case SCROLL_MULTI_POKEMON_SHOP:
++    {
++        u16 pageStart = gSpecialVar_0x8005 * POKEMON_SHOP_PAGE_SIZE;
++        u16 speciesOnPage = 0;
++        if (pageStart < POKEMON_SHOP_SPECIES_COUNT)
++        {
++            speciesOnPage = POKEMON_SHOP_SPECIES_COUNT - pageStart;
++            if (speciesOnPage > POKEMON_SHOP_PAGE_SIZE)
++                speciesOnPage = POKEMON_SHOP_PAGE_SIZE;
++        }
 +        task->tMaxItemsOnScreen = MAX_SCROLL_MULTI_ON_SCREEN;
-+        task->tNumItems = POKEMON_SHOP_MENU_ITEM_COUNT;
++        task->tNumItems = speciesOnPage + 1 + (gSpecialVar_0x8005 != 0) + (pageStart + speciesOnPage < POKEMON_SHOP_SPECIES_COUNT);
 +        task->tLeft = 1;
 +        task->tTop = 1;
 +        task->tWidth = 12;
@@ -139,20 +163,71 @@ index edc4ee0..3594ffd 100644
 +        task->tKeepOpenAfterSelect = FALSE;
 +        task->tTaskId = taskId;
 +        break;
++    }
      default:
          gSpecialVar_Result = MULTI_B_PRESSED;
          DestroyTask(taskId);
-@@ -2611,10 +2628,23 @@ static const u8 *const sScrollableMultichoiceOptions[][MAX_SCROLL_MULTI_LENGTH]
+@@ -2611,10 +2637,73 @@ static const u8 *const sScrollableMultichoiceOptions[][MAX_SCROLL_MULTI_LENGTH]
      }
  };
  
++static u16 GetPokemonShopPageSpeciesCount(void)
++{
++    u16 pageStart = gSpecialVar_0x8005 * POKEMON_SHOP_PAGE_SIZE;
++    u16 count;
++    if (pageStart >= POKEMON_SHOP_SPECIES_COUNT)
++        return 0;
++    count = POKEMON_SHOP_SPECIES_COUNT - pageStart;
++    if (count > POKEMON_SHOP_PAGE_SIZE)
++        count = POKEMON_SHOP_PAGE_SIZE;
++    return count;
++}
++
++static u16 GetPokemonShopMenuItemId(u16 index)
++{
++    u16 pageStart = gSpecialVar_0x8005 * POKEMON_SHOP_PAGE_SIZE;
++    u16 count = GetPokemonShopPageSpeciesCount();
++    u16 hasPrevious = (gSpecialVar_0x8005 != 0);
++    u16 hasNext = (pageStart + count < POKEMON_SHOP_SPECIES_COUNT);
++
++    if (hasPrevious)
++    {
++        if (index == 0)
++            return POKEMON_SHOP_MENU_PREVIOUS;
++        index--;
++    }
++    if (index < count)
++        return POKEMON_SHOP_MENU_ID_BASE + pageStart + index;
++    index -= count;
++    if (hasNext && index == 0)
++        return POKEMON_SHOP_MENU_NEXT;
++    return POKEMON_SHOP_MENU_EXIT;
++}
++
 +static const u8 *GetScrollableMultichoiceOption(u16 menu, u16 index)
 +{
++    static const u8 sTextPreviousPage[] = _("Previous page");
++    static const u8 sTextNextPage[] = _("Next page");
++
 +    if (menu == SCROLL_MULTI_POKEMON_SHOP)
 +    {
-+        if (index >= POKEMON_SHOP_SPECIES_COUNT || sPokemonShopSpeciesNames == NULL)
-+            return gText_Exit;
-+        return sPokemonShopSpeciesNames + index * (POKEMON_NAME_LENGTH + 1);
++        u16 pageStart = gSpecialVar_0x8005 * POKEMON_SHOP_PAGE_SIZE;
++        u16 count = GetPokemonShopPageSpeciesCount();
++        u16 hasPrevious = (gSpecialVar_0x8005 != 0);
++        u16 hasNext = (pageStart + count < POKEMON_SHOP_SPECIES_COUNT);
++
++        if (hasPrevious)
++        {
++            if (index == 0)
++                return sTextPreviousPage;
++            index--;
++        }
++        if (index < count && sPokemonShopSpeciesNames != NULL)
++            return sPokemonShopSpeciesNames + (pageStart + index) * (POKEMON_NAME_LENGTH + 1);
++        index -= count;
++        if (hasNext && index == 0)
++            return sTextNextPage;
++        return gText_Exit;
 +    }
 +
 +    return sScrollableMultichoiceOptions[menu][index];
@@ -167,7 +242,7 @@ index edc4ee0..3594ffd 100644
      struct WindowTemplate template;
      struct Task *task = &gTasks[taskId];
  
-@@ -2623,15 +2653,51 @@ static void Task_ShowScrollableMultichoice(u8 taskId)
+@@ -2623,15 +2712,45 @@ static void Task_ShowScrollableMultichoice(u8 taskId)
      sScrollableMultichoice_ItemSpriteId = MAX_SPRITES;
      FillFrontierExchangeCornerWindowAndItemIcon(task->tScrollMultiId, 0);
      ShowBattleFrontierTutorWindow(task->tScrollMultiId, 0);
@@ -210,19 +285,13 @@ index edc4ee0..3594ffd 100644
          sScrollableMultichoice_ListMenuItem[i].name = text;
 -        sScrollableMultichoice_ListMenuItem[i].id = i;
 +        if (task->tScrollMultiId == SCROLL_MULTI_POKEMON_SHOP)
-+        {
-+            // Keep every menu item ID distinct from MULTI_B_PRESSED (127).
-+            // Species choices use a separate ID range; Exit has its own sentinel.
-+            sScrollableMultichoice_ListMenuItem[i].id = (i == POKEMON_SHOP_SPECIES_COUNT) ? POKEMON_SHOP_MENU_EXIT : POKEMON_SHOP_MENU_ID_BASE + i;
-+        }
++            sScrollableMultichoice_ListMenuItem[i].id = GetPokemonShopMenuItemId(i);
 +        else
-+        {
 +            sScrollableMultichoice_ListMenuItem[i].id = i;
-+        }
          width = DisplayTextAndGetWidth(text, width);
      }
  
-@@ -2748,6 +2814,11 @@ static void CloseScrollableMultichoice(u8 taskId)
+@@ -2748,6 +2867,11 @@ static void CloseScrollableMultichoice(u8 taskId)
      ScrollableMultichoice_RemoveScrollArrows(taskId);
      DestroyListMenuTask(task->tListTaskId, NULL, NULL);
      Free(sScrollableMultichoice_ListMenuItem);
@@ -234,7 +303,7 @@ index edc4ee0..3594ffd 100644
      ClearStdWindowAndFrameToTransparent(task->tWindowId, TRUE);
      FillWindowPixelBuffer(task->tWindowId, PIXEL_FILL(0));
      CopyWindowToVram(task->tWindowId, COPYWIN_GFX);
-@@ -3249,8 +3320,9 @@ void ScrollableMultichoice_RedrawPersistentMenu(void)
+@@ -3249,8 +3373,9 @@ void ScrollableMultichoice_RedrawPersistentMenu(void)
          ListMenuGetScrollAndRow(task->tListTaskId, &scrollOffset, &selectedRow);
          SetStandardWindowBorderStyle(task->tWindowId, FALSE);
  
@@ -246,7 +315,7 @@ index edc4ee0..3594ffd 100644
  
          AddTextPrinterParameterized(task->tWindowId, FONT_NORMAL, gText_SelectorArrow, 0, selectedRow * 16, TEXT_SKIP_DRAW, NULL);
          PutWindowTilemap(task->tWindowId);
-@@ -3306,6 +3378,11 @@ void ScrollableMultichoice_ClosePersistentMenu(void)
+@@ -3306,6 +3431,11 @@ void ScrollableMultichoice_ClosePersistentMenu(void)
          struct Task *task = &gTasks[taskId];
          DestroyListMenuTask(task->tListTaskId, NULL, NULL);
          Free(sScrollableMultichoice_ListMenuItem);
@@ -258,3 +327,135 @@ index edc4ee0..3594ffd 100644
          ClearStdWindowAndFrameToTransparent(task->tWindowId, TRUE);
          FillWindowPixelBuffer(task->tWindowId, PIXEL_FILL(0));
          ClearWindowTilemap(task->tWindowId);
+diff --git a/src/pokedex.c b/src/pokedex.c
+index 6c7896e..05d2de6 100644
+--- a/src/pokedex.c
++++ b/src/pokedex.c
+@@ -257,7 +257,7 @@ static void UpdateSelectedMonSpriteId(void);
+ static bool8 TryDoInfoScreenScroll(void);
+ static u8 ClearMonSprites(void);
+ static u16 GetPokemonSpriteToDisplay(u16);
+-static u32 CreatePokedexMonSprite(u16, s16, s16);
++static u16 CreatePokedexMonSprite(u16, s16, s16);
+ static void CreateInterfaceSprites(u8);
+ static void SpriteCB_MoveMonForInfoScreen(struct Sprite *sprite);
+ static void SpriteCB_Scrollbar(struct Sprite *sprite);
+@@ -2560,7 +2560,7 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+ {
+     u8 i;
+     u16 dexNum;
+-    u8 spriteId;
++    u16 spriteId;
+ 
+     gPaletteFade.bufferTransferDisabled = TRUE;
+ 
+@@ -2573,8 +2573,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = -32;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = -32;
++        }
+     }
+ 
+     // Create mid mon sprite
+@@ -2582,8 +2585,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = 0;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = 0;
++        }
+     }
+ 
+     // Create bottom mon sprite
+@@ -2591,8 +2597,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = 32;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = 32;
++        }
+     }
+ 
+     CreateMonListEntry(0, selectedMon, ignored);
+@@ -2647,7 +2656,7 @@ static bool8 UpdateDexListScroll(u8 direction, u8 monMoveIncrement, u8 scrollTim
+ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+ {
+     u16 dexNum;
+-    u8 spriteId;
++    u16 spriteId;
+ 
+     sPokedexView->listMovingVOffset = sPokedexView->listVOffset;
+     switch (direction)
+@@ -2657,8 +2666,11 @@ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+         if (dexNum != 0xFFFF)
+         {
+             spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-            gSprites[spriteId].data[5] = -64;
++            if (spriteId != 0xFFFF)
++            {
++                gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++                gSprites[spriteId].data[5] = -64;
++            }
+         }
+         if (sPokedexView->listVOffset > 0)
+             sPokedexView->listVOffset--;
+@@ -2670,8 +2682,11 @@ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+         if (dexNum != 0xFFFF)
+         {
+             spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-            gSprites[spriteId].data[5] = 64;
++            if (spriteId != 0xFFFF)
++            {
++                gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++                gSprites[spriteId].data[5] = 64;
++            }
+         }
+         if (sPokedexView->listVOffset < LIST_SCROLL_STEP - 1)
+             sPokedexView->listVOffset++;
+@@ -2756,7 +2771,7 @@ static void UpdateSelectedMonSpriteId(void)
+     {
+         u16 spriteId = sPokedexView->monSpriteIds[i];
+ 
+-        if (gSprites[spriteId].x2 == 0 && gSprites[spriteId].y2 == 0 && spriteId != 0xFFFF)
++        if (spriteId != 0xFFFF && gSprites[spriteId].x2 == 0 && gSprites[spriteId].y2 == 0)
+             sPokedexView->selectedMonSpriteId = spriteId;
+     }
+ }
+@@ -2840,7 +2855,7 @@ static u16 GetPokemonSpriteToDisplay(u16 species)
+         return 0;
+ }
+ 
+-static u32 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
++static u16 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
+ {
+     u8 i;
+ 
+@@ -2848,7 +2863,11 @@ static u32 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
+     {
+         if (sPokedexView->monSpriteIds[i] == 0xFFFF)
+         {
+-            u8 spriteId = CreateMonSpriteFromNationalDexNumber(num, x, y, i);
++            u16 spriteId = CreateMonSpriteFromNationalDexNumber(num, x, y, i);
++            // Sprite creation can fail. Keep the 16-bit sentinel intact and
++            // never index gSprites with a truncated 0xFFFF value.
++            if (spriteId == 0xFFFF || spriteId >= MAX_SPRITES)
++                return 0xFFFF;
+ 
+             gSprites[spriteId].oam.affineMode = ST_OAM_AFFINE_NORMAL;
+             gSprites[spriteId].oam.priority = 3;
