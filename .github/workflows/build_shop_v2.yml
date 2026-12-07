@@ -23,13 +23,9 @@ jobs:
           git clone https://github.com/cRz-Shadows/Pokemon_Emerald_Legacy.git Pokemon_Emerald_Legacy
           git -C Pokemon_Emerald_Legacy checkout b16b0a9cff776e81246e3972fef6eab5cf4e710d
 
-      - name: Apply custom modifications
+      - name: Check and apply Route 101 encounter randomizer only
         run: |
-          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokedex_only.patch"
-          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokemon_shop_v2.patch"
           git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/route101_grass_full_pool.patch"
-          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokedex_only.patch"
-          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokemon_shop_v2.patch"
           git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/route101_grass_full_pool.patch"
 
       - name: Build ROM
@@ -45,13 +41,13 @@ jobs:
             exit 1
           fi
           mkdir -p output
-          cp "$ROM" output/Pokemon_Emerald_Legacy_custom.gba
-          test -s output/Pokemon_Emerald_Legacy_custom.gba
+          cp "$ROM" output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
+          test -s output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
 
       - name: Upload compiled ROM
         uses: actions/upload-artifact@v4
         with:
-          name: Pokemon-Emerald-Legacy-custom-ROM
-          path: output/Pokemon_Emerald_Legacy_custom.gba
+          name: Pokemon-Emerald-Legacy-Route101-only-ROM
+          path: output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
           if-no-files-found: error
           
