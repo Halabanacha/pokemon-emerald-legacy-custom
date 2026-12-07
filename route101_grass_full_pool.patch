@@ -1,0 +1,37 @@
+diff --git a/src/wild_encounter.c b/src/wild_encounter.c
+--- a/src/wild_encounter.c
++++ b/src/wild_encounter.c
+@@ -621,0 +622,17 @@
++static u16 GetRoute101RandomSpecies(void)
++{
++    u16 randomValue;
++    u16 speciesIndex;
++
++    // Species 252-276 are obsolete Unown placeholders; 415 is Egg.
++    // The remaining 389 species are valid species in this Legacy build.
++    do
++        randomValue = Random();
++    while (randomValue >= (0x10000 / 389) * 389);
++
++    speciesIndex = randomValue % 389;
++    if (speciesIndex < 251)
++        return speciesIndex + 1;
++
++    return speciesIndex - 251 + 277;
++}
++
+@@ -626,2 +643,3 @@
+     u8 wildMonIndex = 0;
+     u8 level;
++    u16 species;
+
+@@ -656,2 +674,8 @@
+-    CreateWildMon(wildMonInfo->wildPokemon[wildMonIndex].species, level);
++    species = wildMonInfo->wildPokemon[wildMonIndex].species;
++    if (area == WILD_AREA_LAND
++     && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(ROUTE101)
++     && gSaveBlock1Ptr->location.mapNum == MAP_NUM(ROUTE101))
++        species = GetRoute101RandomSpecies();
++
++    CreateWildMon(species, level);
+     return TRUE;
