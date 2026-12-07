@@ -2,8 +2,7 @@ diff --git a/src/wild_encounter.c b/src/wild_encounter.c
 index de6bd7e..9117fa1 100644
 --- a/src/wild_encounter.c
 +++ b/src/wild_encounter.c
-@@ -621,2 +621,21 @@
- }
+@@ -591,2 +591,20 @@
  #define TRY_GET_ABILITY_INFLUENCED_WILD_MON_INDEX(wildPokemon, type, ability, ptr, count) TryGetAbilityInfluencedWildMonIndex(wildPokemon, type, ability, ptr, count)
  
 +static u16 GetRoute101RandomSpecies(void)
@@ -24,12 +23,15 @@ index de6bd7e..9117fa1 100644
 +    return speciesIndex - 251 + 277;
 +}
 +
+@@ -593,6 +611,7 @@
  static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 area, u8 flags)
  {
      u8 wildMonIndex = 0;
      u8 level;
 +    u16 species;
-@@ -664,7 +683,13 @@ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 ar
+     switch (area)
+     {
+@@ -619,6 +638,12 @@ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 area, u8 flags)
      if (gMapHeader.mapLayoutId != LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && flags & WILD_CHECK_KEEN_EYE && !IsAbilityAllowingEncounter(level))
          return FALSE;
  
@@ -43,4 +45,3 @@ index de6bd7e..9117fa1 100644
 +    CreateWildMon(species, level);
      return TRUE;
  }
- 
