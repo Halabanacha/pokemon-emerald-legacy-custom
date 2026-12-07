@@ -75,27 +75,7 @@ new file mode 100644
 +    .noFunc = Task_PokemonShop_BuyNo,
 +};
 +
-+static struct ListMenuTemplate sPokemonShopListMenuTemplate =
-+{
-+    .items = NULL,
-+    .moveCursorFunc = PokemonShop_OnCursorMove,
-+    .itemPrintFunc = NULL,
-+    .totalItems = 0,
-+    .maxShowed = POKEMON_SHOP_MAX_SHOWN,
-+    .windowId = 0,
-+    .header_X = 0,
-+    .item_X = 8,
-+    .cursor_X = 0,
-+    .upText_Y = 9,
-+    .cursorPal = 2,
-+    .fillValue = 1,
-+    .cursorShadowPal = 3,
-+    .lettersSpacing = 0,
-+    .itemVerticalPadding = 0,
-+    .scrollMultiple = LIST_NO_MULTIPLE_SCROLL,
-+    .fontId = FONT_NORMAL,
-+    .cursorKind = CURSOR_BLACK_ARROW,
-+};
++static struct ListMenuTemplate sPokemonShopListMenuTemplate;
 +
 +static const u8 sTextPokemonShopConfirm[] = _("Buy this Pokemon for 1,000 PokeDollars?");
 +static const u8 sTextPokemonShopNotEnoughMoney[] = _("You don't have enough money.");
