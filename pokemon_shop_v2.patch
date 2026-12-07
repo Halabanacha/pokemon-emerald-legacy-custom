@@ -1,0 +1,290 @@
+diff --git a/data/specials.inc b/data/specials.inc
+--- a/data/specials.inc
++++ b/data/specials.inc
+@@ -23,7 +23,8 @@
+ 	def_special GetCurSecretBaseRegistrationValidity
+ 	def_special ToggleCurSecretBaseRegistry
+ 	def_special ShowSecretBaseDecorationMenu
+ 	def_special ShowSecretBaseRegistryMenu
++	def_special ShowPokemonShopMenu
+ 	def_special PrepSecretBaseBattleFlags
+ 	def_special GetSecretBaseOwnerAndState
+ 	def_special InitSecretBaseDecorationSprites
+diff --git a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
+--- a/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
++++ b/data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc
+@@ -317,6 +317,8 @@
+ LittlerootTown_ProfessorBirchsLab_EventScript_AideReceivedStarter::
+ 	msgbox LittlerootTown_ProfessorBirchsLab_Text_BirchEnjoysRivalsHelpToo, MSGBOX_DEFAULT
++	special ShowPokemonShopMenu
++	waitstate
+ 	release
+ 	end
+ 
+ LittlerootTown_ProfessorBirchsLab_EventScript_Cyndaquil::
+diff --git a/src/pokemon_shop.c b/src/pokemon_shop.c
+new file mode 100644
+--- /dev/null
++++ b/src/pokemon_shop.c
+@@ -0,0 +1,261 @@
++#include "global.h"
++#include "malloc.h"
++#include "item_menu.h"
++#include "list_menu.h"
++#include "menu.h"
++#include "menu_helpers.h"
++#include "money.h"
++#include "script.h"
++#include "script_pokemon_util.h"
++#include "sound.h"
++#include "strings.h"
++#include "task.h"
++#include "window.h"
++#include "constants/pokemon.h"
++#include "constants/species.h"
++#include "constants/songs.h"
++
++#define POKEMON_SHOP_PRICE 1000
++#define POKEMON_SHOP_SPECIES_COUNT 386
++#define POKEMON_SHOP_MAX_SHOWN 8
++#define TAG_SCROLL_ARROW 5112
++
++struct PokemonShopMenu
++{
++    struct ListMenuItem items[POKEMON_SHOP_SPECIES_COUNT + 1];
++    u8 names[POKEMON_SHOP_SPECIES_COUNT][POKEMON_NAME_LENGTH + 1];
++};
++
++static struct PokemonShopMenu *sPokemonShopMenu;
++
++static void Task_PokemonShop_Init(u8 taskId);
++static void Task_PokemonShop_ProcessInput(u8 taskId);
++static void Task_PokemonShop_ShowConfirmation(u8 taskId);
++static void Task_PokemonShop_BuyYes(u8 taskId);
++static void Task_PokemonShop_BuyNo(u8 taskId);
++static void Task_PokemonShop_ReopenList(u8 taskId);
++static void PokemonShop_OpenList(u8 taskId);
++static void PokemonShop_CloseList(u8 taskId);
++static void PokemonShop_Finish(u8 taskId);
++static void PokemonShop_BuildItems(void);
++static void PokemonShop_OnCursorMove(s32 itemIndex, bool8 onInit, struct ListMenu *list);
++
++static const struct YesNoFuncTable sPokemonShopYesNoFuncs =
++{
++    .yesFunc = Task_PokemonShop_BuyYes,
++    .noFunc = Task_PokemonShop_BuyNo,
++};
++
++static struct ListMenuTemplate sPokemonShopListMenuTemplate =
++{
++    .items = NULL,
++    .moveCursorFunc = PokemonShop_OnCursorMove,
++    .itemPrintFunc = NULL,
++    .totalItems = 0,
++    .maxShowed = POKEMON_SHOP_MAX_SHOWN,
++    .windowId = 0,
++    .header_X = 0,
++    .item_X = 8,
++    .cursor_X = 0,
++    .upText_Y = 9,
++    .cursorPal = 2,
++    .fillValue = 1,
++    .cursorShadowPal = 3,
++    .lettersSpacing = 0,
++    .itemVerticalPadding = 0,
++    .scrollMultiple = LIST_NO_MULTIPLE_SCROLL,
++    .fontId = FONT_NORMAL,
++    .cursorKind = CURSOR_BLACK_ARROW,
++};
++
++static const u8 sTextPokemonShopConfirm[] = _("Buy this Pokemon for 1,000 PokeDollars?");
++static const u8 sTextPokemonShopNotEnoughMoney[] = _("You don't have enough money.");
++static const u8 sTextPokemonShopPartyFull[] = _("Your party and PC are full.");
++static const u8 sTextPokemonShopAddedToParty[] = _("The Pokemon joined your party!");
++static const u8 sTextPokemonShopSentToPC[] = _("The Pokemon was sent to the PC.");
++
++void ShowPokemonShopMenu(void)
++{
++    CreateTask(Task_PokemonShop_Init, 8);
++}
++
++static void Task_PokemonShop_Init(u8 taskId)
++{
++    LockPlayerFieldControls();
++    ClearDialogWindowAndFrame(0, FALSE);
++
++    sPokemonShopMenu = AllocZeroed(sizeof(*sPokemonShopMenu));
++    if (sPokemonShopMenu == NULL)
++    {
++        DestroyTask(taskId);
++        ScriptContext_Enable();
++        return;
++    }
++
++    PokemonShop_BuildItems();
++    gTasks[taskId].data[3] = 0;
++    gTasks[taskId].data[4] = 0;
++    gTasks[taskId].data[5] = 0;
++    PokemonShop_OpenList(taskId);
++}
++
++static void PokemonShop_BuildItems(void)
++{
++    u16 species;
++    u16 count = 0;
++
++    // National species 1-251: all Kanto and Johto Pokemon.
++    for (species = SPECIES_BULBASAUR; species <= SPECIES_CELEBI; species++)
++    {
++        GetSpeciesName(sPokemonShopMenu->names[count], species);
++        sPokemonShopMenu->items[count].name = sPokemonShopMenu->names[count];
++        sPokemonShopMenu->items[count].id = species;
++        count++;
++    }
++
++    // IDs 252-276 are obsolete Unown-form placeholders in Emerald Legacy.
++    // The 135 actual Hoenn species continue at Treecko (277) and end at Chimecho (411).
++    for (species = SPECIES_TREECKO; species <= SPECIES_CHIMECHO; species++)
++    {
++        GetSpeciesName(sPokemonShopMenu->names[count], species);
++        sPokemonShopMenu->items[count].name = sPokemonShopMenu->names[count];
++        sPokemonShopMenu->items[count].id = species;
++        count++;
++    }
++
++    sPokemonShopMenu->items[count].name = gText_Cancel;
++    sPokemonShopMenu->items[count].id = LIST_CANCEL;
++    sPokemonShopListMenuTemplate.items = sPokemonShopMenu->items;
++    sPokemonShopListMenuTemplate.totalItems = count + 1;
++}
++
++static void PokemonShop_OpenList(u8 taskId)
++{
++    struct WindowTemplate template;
++    u8 windowId;
++
++    template = CreateWindowTemplate(0, 17, 1, 12, 18, 0xF, 0x01);
++    windowId = AddWindow(&template);
++    gTasks[taskId].data[1] = windowId;
++
++    SetStandardWindowBorderStyle(windowId, FALSE);
++    sPokemonShopListMenuTemplate.windowId = windowId;
++    gTasks[taskId].data[0] = ListMenuInit(
++        &sPokemonShopListMenuTemplate,
++        (u16)gTasks[taskId].data[4],
++        (u16)gTasks[taskId].data[5]);
++
++    gTasks[taskId].data[2] = AddScrollIndicatorArrowPairParameterized(
++        SCROLL_ARROW_UP,
++        188,
++        12,
++        148,
++        sPokemonShopListMenuTemplate.totalItems - POKEMON_SHOP_MAX_SHOWN,
++        TAG_SCROLL_ARROW,
++        TAG_SCROLL_ARROW,
++        (u16 *)&gTasks[taskId].data[4]);
++
++    ScheduleBgCopyTilemapToVram(0);
++    gTasks[taskId].func = Task_PokemonShop_ProcessInput;
++}
++
++static void PokemonShop_CloseList(u8 taskId)
++{
++    u8 listTaskId = gTasks[taskId].data[0];
++    u8 windowId = gTasks[taskId].data[1];
++    u8 arrowTaskId = gTasks[taskId].data[2];
++
++    DestroyListMenuTask(listTaskId, NULL, NULL);
++    RemoveScrollIndicatorArrowPair(arrowTaskId);
++    ClearStdWindowAndFrame(windowId, FALSE);
++    ClearWindowTilemap(windowId);
++    RemoveWindow(windowId);
++    ScheduleBgCopyTilemapToVram(0);
++}
++
++static void Task_PokemonShop_ProcessInput(u8 taskId)
++{
++    s32 input = ListMenu_ProcessInput(gTasks[taskId].data[0]);
++
++    ListMenuGetScrollAndRow(
++        gTasks[taskId].data[0],
++        (u16 *)&gTasks[taskId].data[4],
++        (u16 *)&gTasks[taskId].data[5]);
++
++    if (input == LIST_NOTHING_CHOSEN)
++        return;
++
++    PlaySE(SE_SELECT);
++    if (input == LIST_CANCEL)
++    {
++        PokemonShop_CloseList(taskId);
++        PokemonShop_Finish(taskId);
++        return;
++    }
++
++    gTasks[taskId].data[3] = input;
++    PokemonShop_CloseList(taskId);
++    DisplayItemMessageOnField(taskId, sTextPokemonShopConfirm, Task_PokemonShop_ShowConfirmation);
++}
++
++static void Task_PokemonShop_ShowConfirmation(u8 taskId)
++{
++    DisplayYesNoMenuDefaultYes();
++    DoYesNoFuncWithChoice(taskId, &sPokemonShopYesNoFuncs);
++}
++
++static void Task_PokemonShop_BuyYes(u8 taskId)
++{
++    u16 species = gTasks[taskId].data[3];
++    u8 result;
++
++    if (!IsEnoughMoney(&gSaveBlock1Ptr->money, POKEMON_SHOP_PRICE))
++    {
++        DisplayItemMessageOnField(taskId, sTextPokemonShopNotEnoughMoney, Task_PokemonShop_ReopenList);
++        return;
++    }
++
++    // ScriptGiveMon updates the caught/seen Pokedex flags only when the gift succeeds.
++    result = ScriptGiveMon(species, 2, 0, 0, 0, 0);
++    if (result == MON_CANT_GIVE)
++    {
++        DisplayItemMessageOnField(taskId, sTextPokemonShopPartyFull, Task_PokemonShop_ReopenList);
++        return;
++    }
++
++    // Charge only after the Pokemon has successfully been placed in the party or PC.
++    RemoveMoney(&gSaveBlock1Ptr->money, POKEMON_SHOP_PRICE);
++
++    if (result == MON_GIVEN_TO_PC)
++        DisplayItemMessageOnField(taskId, sTextPokemonShopSentToPC, Task_PokemonShop_ReopenList);
++    else
++        DisplayItemMessageOnField(taskId, sTextPokemonShopAddedToParty, Task_PokemonShop_ReopenList);
++}
++
++static void Task_PokemonShop_BuyNo(u8 taskId)
++{
++    ClearDialogWindowAndFrame(0, FALSE);
++    PokemonShop_OpenList(taskId);
++}
++
++static void Task_PokemonShop_ReopenList(u8 taskId)
++{
++    ClearDialogWindowAndFrame(0, FALSE);
++    PokemonShop_OpenList(taskId);
++}
++
++static void PokemonShop_Finish(u8 taskId)
++{
++    Free(sPokemonShopMenu);
++    sPokemonShopMenu = NULL;
++    DestroyTask(taskId);
++    ScriptContext_Enable();
++}
++
++static void PokemonShop_OnCursorMove(s32 itemIndex, bool8 onInit, struct ListMenu *list)
++{
++    (void)itemIndex;
++    (void)list;
++    if (onInit != TRUE)
++        PlaySE(SE_SELECT);
++}
