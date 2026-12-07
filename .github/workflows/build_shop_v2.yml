@@ -31,7 +31,7 @@ jobs:
       - name: Build ROM
         run: |
           cd Pokemon_Emerald_Legacy
-          make modern -j2
+          make -j2
 
       - name: Prepare ROM artifact
         run: |
