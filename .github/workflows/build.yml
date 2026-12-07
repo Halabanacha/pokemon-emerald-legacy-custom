@@ -25,8 +25,8 @@ jobs:
 
       - name: Apply custom modifications
         run: |
-          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokemon_shop_npc.patch"
-          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokemon_shop_npc.patch"
+          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokedex_only.patch"
+          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokedex_only.patch"
 
       - name: Build ROM
         run: |
