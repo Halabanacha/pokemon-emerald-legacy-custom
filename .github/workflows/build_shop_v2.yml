@@ -35,9 +35,9 @@ jobs:
 
       - name: Prepare ROM artifact
         run: |
-          ROM="$(find Pokemon_Emerald_Legacy -maxdepth 2 -type f -name 'pokeemerald_modern.gba' -print -quit)"
+          ROM="$(find Pokemon_Emerald_Legacy -maxdepth 2 -type f -name 'pokeemerald.gba' -print -quit)"
           if [ -z "$ROM" ]; then
-            echo "Build finished but pokeemerald_modern.gba was not found."
+            echo "Build finished but pokeemerald.gba was not found."
             exit 1
           fi
           mkdir -p output
