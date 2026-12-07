@@ -1,0 +1,52 @@
+name: Build custom Emerald Legacy ROM
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out custom patch repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git make python3 libpng-dev gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Download exact Emerald Legacy 1.1.4 source
+        run: |
+          git clone https://github.com/cRz-Shadows/Pokemon_Emerald_Legacy.git Pokemon_Emerald_Legacy
+          git -C Pokemon_Emerald_Legacy checkout b16b0a9cff776e81246e3972fef6eab5cf4e710d
+
+      - name: Apply custom modifications
+        run: |
+          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/pokemon_shop_v2.patch"
+          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/pokemon_shop_v2.patch"
+
+      - name: Build ROM
+        run: |
+          cd Pokemon_Emerald_Legacy
+          make modern -j2
+
+      - name: Prepare ROM artifact
+        run: |
+          ROM="$(find Pokemon_Emerald_Legacy -maxdepth 2 -type f -name 'pokeemerald_modern.gba' -print -quit)"
+          if [ -z "$ROM" ]; then
+            echo "Build finished but pokeemerald_modern.gba was not found."
+            exit 1
+          fi
+          mkdir -p output
+          cp "$ROM" output/Pokemon_Emerald_Legacy_custom.gba
+          test -s output/Pokemon_Emerald_Legacy_custom.gba
+
+      - name: Upload compiled ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pokemon-Emerald-Legacy-custom-ROM
+          path: output/Pokemon_Emerald_Legacy_custom.gba
+          if-no-files-found: error
