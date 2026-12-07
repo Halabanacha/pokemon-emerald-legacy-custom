@@ -1,4 +1,4 @@
-name: Build clean Emerald Legacy 1.1.4 ROM
+name: Build Emerald Legacy Route 101 Randomizer
 
 on:
   workflow_dispatch:
@@ -22,6 +22,7 @@ jobs:
         run: |
           git clone https://github.com/cRz-Shadows/Pokemon_Emerald_Legacy.git Pokemon_Emerald_Legacy
           git -C Pokemon_Emerald_Legacy checkout b16b0a9cff776e81246e3972fef6eab5cf4e710d
+
       - name: Build and install AGBCC
         run: |
           git clone https://github.com/pret/agbcc.git agbcc
@@ -30,13 +31,116 @@ jobs:
           ./install.sh ../Pokemon_Emerald_Legacy
           test -x ../Pokemon_Emerald_Legacy/tools/agbcc/bin/agbcc
 
-      - name: Verify clean source
+      - name: Apply Route 101 grass randomizer
         run: |
-          echo "Source commit:"
-          git -C Pokemon_Emerald_Legacy rev-parse HEAD
-          echo "No custom patch will be applied."
+          python3 - <<'PY'
+          from pathlib import Path
 
-      - name: Build clean ROM with original AGBCC mode
+          path = Path("Pokemon_Emerald_Legacy/src/wild_encounter.c")
+          source = path.read_text()
+
+          helper_marker = "#define TRY_GET_ABILITY_INFLUENCED_WILD_MON_INDEX"
+          helper = r"""
+          // Route 101 randomizer: all valid species from Generations I-III.
+          // Species IDs 252-276 are unused legacy Unown slots; 415 is the Egg.
+          static u16 GetRoute101RandomSpecies(void)
+          {
+              u16 randomValue;
+              u16 speciesIndex;
+
+              // Rejection sampling keeps all 389 species equally likely.
+              // 65352 is the largest multiple of 389 below 65536.
+              do
+              {
+                  randomValue = Random();
+              } while (randomValue >= 65352);
+
+              speciesIndex = randomValue % 389;
+              if (speciesIndex < 251)
+                  return speciesIndex + 1;
+
+              return speciesIndex + 26;
+          }
+
+          """
+          assert source.count(helper_marker) == 1, "Could not uniquely locate the wild encounter helper section."
+          source = source.replace(helper_marker, helper + helper_marker, 1)
+
+          function_marker = """static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 area, u8 flags)
+          {
+              u8 wildMonIndex = 0;
+              u8 level;
+          """
+          function_replacement = function_marker + r"""
+
+              // Only land encounters on Route 101 use the full random species pool.
+              if (area == WILD_AREA_LAND
+                  && gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(ROUTE101)
+                  && gSaveBlock1Ptr->location.mapNum == MAP_NUM(ROUTE101))
+              {
+                  u16 species = GetRoute101RandomSpecies();
+
+                  // Preserve Route 101's original level distribution:
+                  // 58% level 2 and 42% level 3.
+                  level = (Random() % 100 < 58) ? 2 : 3;
+
+                  if (flags & WILD_CHECK_REPEL && !IsWildLevelAllowedByRepel(level))
+                      return FALSE;
+                  if (gMapHeader.mapLayoutId != LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS
+                      && flags & WILD_CHECK_KEEN_EYE && !IsAbilityAllowingEncounter(level))
+                      return FALSE;
+
+                  CreateWildMon(species, level);
+                  return TRUE;
+              }
+          """
+          assert source.count(function_marker) == 1, "Could not uniquely locate TryGenerateWildMon()."
+          source = source.replace(function_marker, function_replacement, 1)
+
+          route101_marker = """            else if (WildEncounterCheck(gWildMonHeaders[headerId].landMonsInfo->encounterRate, FALSE) != TRUE)
+                          return FALSE;
+
+                      if (TryStartRoamerEncounter() == TRUE)
+          """
+          route101_replacement = """            else if (WildEncounterCheck(gWildMonHeaders[headerId].landMonsInfo->encounterRate, FALSE) != TRUE)
+                  return FALSE;
+
+              // Route 101 grass uses the randomizer directly. This keeps special
+              // roaming and mass-outbreak encounters from bypassing the selected pool.
+              if (gSaveBlock1Ptr->location.mapGroup == MAP_GROUP(ROUTE101)
+                  && gSaveBlock1Ptr->location.mapNum == MAP_NUM(ROUTE101))
+              {
+                  if (TryGenerateWildMon(gWildMonHeaders[headerId].landMonsInfo,
+                                         WILD_AREA_LAND,
+                                         WILD_CHECK_REPEL | WILD_CHECK_KEEN_EYE) == TRUE)
+                  {
+                      BattleSetup_StartWildBattle();
+                      return TRUE;
+                  }
+
+                  return FALSE;
+              }
+
+              if (TryStartRoamerEncounter() == TRUE)
+          """
+          assert source.count(route101_marker) == 1, "Could not uniquely locate the Route 101 land encounter path."
+          source = source.replace(route101_marker, route101_replacement, 1)
+
+          path.write_text(source)
+          print("Applied Route 101-only randomizer.")
+          print("Pool: 389 species (IDs 1-251 and 277-414), including legendary and mythical Pokémon.")
+          print("Area: tall grass / land encounters on Route 101 only.")
+          print("Levels: original 2-3 distribution retained (58% level 2, 42% level 3).")
+          PY
+
+      - name: Verify patch scope
+        run: |
+          cd Pokemon_Emerald_Legacy
+          git diff --check
+          git diff --stat
+          git diff -- src/wild_encounter.c
+
+      - name: Build ROM with original AGBCC mode
         run: |
           cd Pokemon_Emerald_Legacy
           make -j2
@@ -49,12 +153,12 @@ jobs:
             exit 1
           fi
           mkdir -p output
-          cp "$ROM" output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
-          test -s output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
+          cp "$ROM" output/Pokemon_Emerald_Legacy_1.1.4_ROUTE101_RANDOMIZER.gba
+          test -s output/Pokemon_Emerald_Legacy_1.1.4_ROUTE101_RANDOMIZER.gba
 
       - name: Upload compiled ROM
         uses: actions/upload-artifact@v4
         with:
-          name: Pokemon-Emerald-Legacy-1.1.4-CLEAN
-          path: output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
+          name: Pokemon-Emerald-Legacy-1.1.4-Route101-Randomizer
+          path: output/Pokemon_Emerald_Legacy_1.1.4_ROUTE101_RANDOMIZER.gba
           if-no-files-found: error
