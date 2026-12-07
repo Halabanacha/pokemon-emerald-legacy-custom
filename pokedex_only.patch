@@ -1,0 +1,132 @@
+diff --git a/src/pokedex.c b/src/pokedex.c
+index 6c7896e..05d2de6 100644
+--- a/src/pokedex.c
++++ b/src/pokedex.c
+@@ -257,7 +257,7 @@ static void UpdateSelectedMonSpriteId(void);
+ static bool8 TryDoInfoScreenScroll(void);
+ static u8 ClearMonSprites(void);
+ static u16 GetPokemonSpriteToDisplay(u16);
+-static u32 CreatePokedexMonSprite(u16, s16, s16);
++static u16 CreatePokedexMonSprite(u16, s16, s16);
+ static void CreateInterfaceSprites(u8);
+ static void SpriteCB_MoveMonForInfoScreen(struct Sprite *sprite);
+ static void SpriteCB_Scrollbar(struct Sprite *sprite);
+@@ -2560,7 +2560,7 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+ {
+     u8 i;
+     u16 dexNum;
+-    u8 spriteId;
++    u16 spriteId;
+ 
+     gPaletteFade.bufferTransferDisabled = TRUE;
+ 
+@@ -2573,8 +2573,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = -32;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = -32;
++        }
+     }
+ 
+     // Create mid mon sprite
+@@ -2582,8 +2585,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = 0;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = 0;
++        }
+     }
+ 
+     // Create bottom mon sprite
+@@ -2591,8 +2597,11 @@ static void CreateMonSpritesAtPos(u16 selectedMon, u16 ignored)
+     if (dexNum != 0xFFFF)
+     {
+         spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-        gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-        gSprites[spriteId].data[5] = 32;
++        if (spriteId != 0xFFFF)
++        {
++            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++            gSprites[spriteId].data[5] = 32;
++        }
+     }
+ 
+     CreateMonListEntry(0, selectedMon, ignored);
+@@ -2647,7 +2656,7 @@ static bool8 UpdateDexListScroll(u8 direction, u8 monMoveIncrement, u8 scrollTim
+ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+ {
+     u16 dexNum;
+-    u8 spriteId;
++    u16 spriteId;
+ 
+     sPokedexView->listMovingVOffset = sPokedexView->listVOffset;
+     switch (direction)
+@@ -2657,8 +2666,11 @@ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+         if (dexNum != 0xFFFF)
+         {
+             spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-            gSprites[spriteId].data[5] = -64;
++            if (spriteId != 0xFFFF)
++            {
++                gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++                gSprites[spriteId].data[5] = -64;
++            }
+         }
+         if (sPokedexView->listVOffset > 0)
+             sPokedexView->listVOffset--;
+@@ -2670,8 +2682,11 @@ static void CreateScrollingPokemonSprite(u8 direction, u16 selectedMon)
+         if (dexNum != 0xFFFF)
+         {
+             spriteId = CreatePokedexMonSprite(dexNum, SCROLLING_MON_X, 0x50);
+-            gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
+-            gSprites[spriteId].data[5] = 64;
++            if (spriteId != 0xFFFF)
++            {
++                gSprites[spriteId].callback = SpriteCB_PokedexListMonSprite;
++                gSprites[spriteId].data[5] = 64;
++            }
+         }
+         if (sPokedexView->listVOffset < LIST_SCROLL_STEP - 1)
+             sPokedexView->listVOffset++;
+@@ -2756,7 +2771,7 @@ static void UpdateSelectedMonSpriteId(void)
+     {
+         u16 spriteId = sPokedexView->monSpriteIds[i];
+ 
+-        if (gSprites[spriteId].x2 == 0 && gSprites[spriteId].y2 == 0 && spriteId != 0xFFFF)
++        if (spriteId != 0xFFFF && gSprites[spriteId].x2 == 0 && gSprites[spriteId].y2 == 0)
+             sPokedexView->selectedMonSpriteId = spriteId;
+     }
+ }
+@@ -2840,7 +2855,7 @@ static u16 GetPokemonSpriteToDisplay(u16 species)
+         return 0;
+ }
+ 
+-static u32 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
++static u16 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
+ {
+     u8 i;
+ 
+@@ -2848,7 +2863,11 @@ static u32 CreatePokedexMonSprite(u16 num, s16 x, s16 y)
+     {
+         if (sPokedexView->monSpriteIds[i] == 0xFFFF)
+         {
+-            u8 spriteId = CreateMonSpriteFromNationalDexNumber(num, x, y, i);
++            u16 spriteId = CreateMonSpriteFromNationalDexNumber(num, x, y, i);
++            // Sprite creation can fail. Keep the 16-bit sentinel intact and
++            // never index gSprites with a truncated 0xFFFF value.
++            if (spriteId == 0xFFFF || spriteId >= MAX_SPRITES)
++                return 0xFFFF;
+ 
+             gSprites[spriteId].oam.affineMode = ST_OAM_AFFINE_NORMAL;
+             gSprites[spriteId].oam.priority = 3;
