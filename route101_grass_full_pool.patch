@@ -5,19 +5,19 @@ index de6bd7e..9117fa1 100644
 @@ -621,10 +621,29 @@
  }
  #define TRY_GET_ABILITY_INFLUENCED_WILD_MON_INDEX(wildPokemon, type, ability, ptr, count) TryGetAbilityInfluencedWildMonIndex(wildPokemon, type, ability, ptr, count)
-
+ 
 +static u16 GetRoute101RandomSpecies(void)
 +{
 +    u16 randomValue;
 +    u16 speciesIndex;
 +
-+    // Species 252-276 are obsolete Unown placeholders; 415 is Egg.
-+    // The remaining 389 species are valid species in this Legacy build.
++    // Exclude obsolete Unown placeholders (252-276), Deoxys forms (412-414), and Egg (415).
++    // Valid base species in this Legacy build are 1-251 and 277-411 (386 total).
 +    do
 +        randomValue = Random();
-+    while (randomValue >= (0x10000 / 389) * 389);
++    while (randomValue >= (0x10000 / 386) * 386);
 +
-+    speciesIndex = randomValue % 389;
++    speciesIndex = randomValue % 386;
 +    if (speciesIndex < 251)
 +        return speciesIndex + 1;
 +
@@ -29,13 +29,10 @@ index de6bd7e..9117fa1 100644
      u8 wildMonIndex = 0;
      u8 level;
 +    u16 species;
-
-     switch (area)
-     {
-@@ -653,6 +672,12 @@ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 ar
+@@ -653,7 +672,12 @@ static bool8 TryGenerateWildMon(const struct WildPokemonInfo *wildMonInfo, u8 ar
      if (gMapHeader.mapLayoutId != LAYOUT_BATTLE_FRONTIER_BATTLE_PIKE_ROOM_WILD_MONS && flags & WILD_CHECK_KEEN_EYE && !IsAbilityAllowingEncounter(level))
          return FALSE;
-
+ 
 -    CreateWildMon(wildMonInfo->wildPokemon[wildMonIndex].species, level);
 +    species = wildMonInfo->wildPokemon[wildMonIndex].species;
 +    if (area == WILD_AREA_LAND
@@ -46,3 +43,4 @@ index de6bd7e..9117fa1 100644
 +    CreateWildMon(species, level);
      return TRUE;
  }
+ 
