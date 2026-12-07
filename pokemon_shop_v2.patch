@@ -26,7 +26,7 @@ diff --git a/src/pokemon_shop.c b/src/pokemon_shop.c
 new file mode 100644
 --- /dev/null
 +++ b/src/pokemon_shop.c
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,241 @@
 +#include "global.h"
 +#include "malloc.h"
 +#include "item_menu.h"
