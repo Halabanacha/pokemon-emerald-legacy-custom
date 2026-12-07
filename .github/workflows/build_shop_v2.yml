@@ -1,4 +1,4 @@
-name: Build custom Emerald Legacy ROM
+name: Build clean Emerald Legacy 1.1.4 ROM
 
 on:
   workflow_dispatch:
@@ -10,25 +10,26 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Check out custom patch repository
+      - name: Check out custom repository
         uses: actions/checkout@v4
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git make python3 libpng-dev
+          sudo apt-get install -y build-essential git make python3 libpng-dev binutils-arm-none-eabi
 
       - name: Download exact Emerald Legacy 1.1.4 source
         run: |
           git clone https://github.com/cRz-Shadows/Pokemon_Emerald_Legacy.git Pokemon_Emerald_Legacy
           git -C Pokemon_Emerald_Legacy checkout b16b0a9cff776e81246e3972fef6eab5cf4e710d
 
-      - name: Check and apply Route 101 encounter randomizer only
+      - name: Verify clean source
         run: |
-          git -C Pokemon_Emerald_Legacy apply --check "$GITHUB_WORKSPACE/route101_grass_full_pool.patch"
-          git -C Pokemon_Emerald_Legacy apply "$GITHUB_WORKSPACE/route101_grass_full_pool.patch"
+          echo "Source commit:"
+          git -C Pokemon_Emerald_Legacy rev-parse HEAD
+          echo "No custom patch will be applied."
 
-      - name: Build ROM
+      - name: Build clean ROM with original AGBCC mode
         run: |
           cd Pokemon_Emerald_Legacy
           make -j2
@@ -41,13 +42,12 @@ jobs:
             exit 1
           fi
           mkdir -p output
-          cp "$ROM" output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
-          test -s output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
+          cp "$ROM" output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
+          test -s output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
 
       - name: Upload compiled ROM
         uses: actions/upload-artifact@v4
         with:
-          name: Pokemon-Emerald-Legacy-Route101-only-ROM
-          path: output/Pokemon_Emerald_Legacy_Route101_randomizer.gba
+          name: Pokemon-Emerald-Legacy-1.1.4-CLEAN
+          path: output/Pokemon_Emerald_Legacy_1.1.4_CLEAN.gba
           if-no-files-found: error
-          
